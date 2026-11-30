@@ -7,8 +7,8 @@ Detect whether people with early knowledge that a signature algorithm has been b
 - `cm_monitor.py`: the monitor (Python 3.8+, standard library only; matplotlib optional).
 - `events.csv`: known public events (`date,label`). Used to label episodes.
 - `cm_calibration.json`: thresholds from `--calibrate`.
-- `check_coinmetrics.py`, `coinmetrics_catalog.csv`: check which Coin Metrics Community metrics are available.
 - Generated, untracked: `cm_data/` (cache), `cm_report.txt`, `cm_scores.csv`, `cm_dest_scores.csv`, `cm_episodes.csv`, `cm_chart.png`.
+- other files may also be in the directory but not form part of the project
 
 ## Running
 ```
