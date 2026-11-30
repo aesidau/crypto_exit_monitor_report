@@ -241,6 +241,7 @@ This is the scenario the project was built for: public claims that people inside
 
 | Date | Claim |
 |---|---|
+| 6 Nov | **Google DeepMind** (Pushmeet Kohli's post "Advancing the frontier of cryptanalysis") reports that AI agents under human supervision found two weaknesses in legacy **RSA-1024**. One is a signature-forgery method about 1,600× better than the previous best in theory (3.5× less CPU time measured on a solved benchmark key). The other cuts batch-factoring cost by about 30× per key. The work was led by Dj Dvijotham and Abhradeep Thakurta, with Nadia Heninger and Emmanuel Thomé. DeepMind says 2048-bit keys are unaffected. |
 | 14 Nov, 21:07 EST (15 Nov, 02:07 UTC) | The repository for the **Lattice Frontier Workshop** website (github.com/zkpstandard/latticefrontier, published at latticefrontier.org) is created. It's an invitation-only MIT CSAIL workshop on 16–17 Nov, co-organized by ZKProof.org. |
 | 15 Nov | @stillibr says he heard a frontier AI lab had cracked ECDSA, offered as a reason for falling crypto prices. |
 | 16 Nov, 15:20 UTC | During the workshop's first morning, organizer Giacomo Fenzi changes the Day 2 noon panel from "To be announced" to **"Understanding the Anthropic results"** in the public repository. Day 1 had already included a panel on "Public Perception and Responsible (Non)Disclosure" with two NIST post-quantum specialists (Ray Perlner, Yi-Kai Liu). |
@@ -248,6 +249,7 @@ This is the scenario the project was built for: public claims that people inside
 | 20 Nov | Anthony Leverrier asks whether Anthropic has found an attack on Ring-LWE (lattice cryptography). |
 | 21 Nov | @xenoimpulse relays a friend's report that lab insiders hinted a polynomial-time factoring algorithm was close. |
 | 24 Nov | In a blog comment, Aaronson says he has heard "many, many rumors" that one or two labs have factoring in P. He later strikes the comment. Another X account claims a lab privately proved P=NP, with no named witness. |
+| 25 Nov, 10:11 UTC | **Google Research** commits six AI-written maths papers from its **Cogentic** system (Gemini 4) to the public google-research repository. The headline claim is the first *unconditional* proof that factoring takes L_N[1/3] time; the previous proven bound was L_N[1/2] (Lenstra–Pomerance, 1992). Another paper covers discrete logarithms in small-characteristic finite fields, not elliptic curves. None has been peer reviewed, and the promised Lean proofs aren't public yet. At 2048 bits the proven bound (about 2^6400) is far worse than practical attacks (about 2^117), so nothing deployed is affected. |
 | 25 Nov | Aaronson's post "HOLY SHIT ×4" says he is "virtually certain, from multiple reliable sources" that the labs hold "one or more bombshells" in cryptanalysis. He is much less sure what they are, and he doesn't have the ECDSA information people want. |
 | 27 Nov | Aaronson's post "Every call", a satirical dialogue: his *specific* information is about a coming theoretical cryptanalysis result that "will not lead to imminent danger for any currently deployed cryptosystems". He says the more alarming versions are unverified. |
 | 28 Nov | The Guardian covers the rumours. No lab has announced a break, and neither Anthropic nor OpenAI had commented in the coverage found. Coinbase says it sees no "immediate and practical threat" to the cryptography modern systems rely on. |
@@ -271,6 +273,12 @@ QTC has no inflow scores yet (it needs 60 days of market-adjusted data), but its
 - **No family exit.** Exit scores for the secp256k1 family and ETH stayed below 2.3 throughout, far below the 5.1 and 6.8 thresholds. Bitcoin's 14-day exchange-deposit score rose to about 1.5 before the first rumour and peaked at 2.9 on 23 November. That's under the 3.0 level that counts as support, and it's normal while prices fall. Withdrawals to self-custody were flat.
 - **No flight to post-quantum coins.** They fell *more* than the market before the rumours and barely reacted afterwards. QRL rose only 3.9% beyond the market after Aaronson's post, against 36% on the day of Drake's October warning. Possible reasons: broad risk-off selling; rumours that included P=NP and lattice attacks, which would leave no safe destination; or the rumours simply weren't believed.
 - **No consistent discount on lattice coins after the Ring-LWE rumour.** QTC fell, but it was already falling after its October listing peak, and Abelian, which is also lattice-based, rose.
+
+**The Google results.** Neither Google result touches elliptic curves or lattices, and blockchains don't use RSA, so no market effect was expected. None appears in the data: on 6 and 25 November, family exit scores were below 1.4 and no destination coin showed unusual buying (all one-day inflow scores were under 1.9). Two things still matter:
+- **The workshop link.** Thakurta and Heninger, who led the RSA-1024 work, both spoke at the Lattice Frontier Workshop 10 days later. Thakurta's talk was "Automated Cryptanalysis of Digital Signatures", most likely this work.
+- **The rumours.** The Cogentic factoring paper gave the "factoring in P" rumours something real to grow from. Aaronson said it contained "some big theoretical results" but "nothing of practical relevance for cryptography".
+
+So by late November, at least two labs (Google and Anthropic) had AI cryptanalysis results either published or briefed to experts. Google published its results openly. Anthropic's were shown at a closed workshop.
 
 **The Lattice Frontier Workshop.** The programme, checked in the public repository on 30 November:
 - **Day 1, lattice and AI cryptanalysis:** "Probing Lattices with AI Models" (Peikert), "How to Measure Progress in Lattice Cryptanalysis" (May), "Lattice Hardness Estimators" (Nguyen), and "Automated Cryptanalysis of Digital Signatures" (Thakurta, Google DeepMind).
@@ -313,6 +321,11 @@ The evidence points to **lattice** cryptography, not elliptic curves. If so, the
 5. **Deploy canary addresses** for secp256k1, Ed25519 and BLS12-381. Market data can't see small insiders, but canaries detect anyone *using* a break, of any size.
 
 ## Sources
+
+Added 1 December (Google results):
+- Let's Data Science, DeepMind finds faster attacks on legacy RSA-1024 (6 Nov 2026): https://letsdatascience.com/news/google-deepmind-ai-agents-find-faster-attacks-on-legacy-rsa-5d679013
+- R&D World, Google's Cogentic factoring paper (25 Nov 2026): https://www.rdworldonline.com/google-cogentic-ai-integer-factoring-bounds-lean-proofs/
+- GetAIBook, the six Cogentic papers, verification status and RSA implications: https://getaibook.com/news/google-cogentic-six-papers-unconditional-factoring-lean/
 
 Added 30 November (November rumours):
 - Lattice Frontier Workshop programme and commit history: https://github.com/zkpstandard/latticefrontier (site: latticefrontier.org)
