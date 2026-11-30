@@ -247,7 +247,9 @@ This is the scenario the project was built for: public claims that people inside
 | 24 Nov | In a blog comment, Aaronson says he has heard "many, many rumors" that one or two labs have factoring in P. He later strikes the comment. Another X account claims a lab privately proved P=NP, with no named witness. |
 | 25 Nov | Aaronson's post "HOLY SHIT ×4" says he is "virtually certain, from multiple reliable sources" that the labs hold "one or more bombshells" in cryptanalysis. He is much less sure what they are, and he doesn't have the ECDSA information people want. |
 | 27 Nov | Aaronson's post "Every call", a satirical dialogue: his *specific* information is about a coming theoretical cryptanalysis result that "will not lead to imminent danger for any currently deployed cryptosystems". He says the more alarming versions are unverified. |
-| 28 Nov | The Guardian covers the rumours. No lab has announced a break, and neither Anthropic nor OpenAI had commented in the coverage found. |
+| 28 Nov | The Guardian covers the rumours. No lab has announced a break, and neither Anthropic nor OpenAI had commented in the coverage found. Coinbase says it sees no "immediate and practical threat" to the cryptography modern systems rely on. |
+| 28–29 Nov | **The Cryptography Incident Review Group (CIRG)** appears at cirg.org: 21 cryptographers, serving in a personal capacity, who "advise on how to disclose a break, communicate with those affected, and plan for cryptographic resilience". Its only statement is listed as "forthcoming". |
+| 29 Nov, 08:29 UTC | Anthropic engineer Steve Weis posts the CIRG link with no comment, and the post goes viral. At 16:25 UTC he clarifies that CIRG is independent of Anthropic and that his post wasn't an announcement. (Times decoded from the X post IDs.) |
 
 **What the market data shows** (moves beyond the market; BTC is its raw price change):
 
@@ -264,6 +266,10 @@ QTC has no inflow scores yet (it needs 60 days of market-adjusted data), but its
 - **No family exit.** Exit scores for the secp256k1 family and ETH stayed below 2.3 throughout, far below the 5.1 and 6.8 thresholds. Bitcoin's 14-day exchange-deposit score rose to about 1.5 before the first rumour and peaked at 2.9 on 23 November. That's under the 3.0 level that counts as support, and it's normal while prices fall. Withdrawals to self-custody were flat.
 - **No flight to post-quantum coins.** They fell *more* than the market before the rumours and barely reacted afterwards. QRL rose only 3.9% beyond the market after Aaronson's post, against 36% on the day of Drake's October warning. Possible reasons: broad risk-off selling; rumours that included P=NP and lattice attacks, which would leave no safe destination; or the rumours simply weren't believed.
 - **No consistent discount on lattice coins after the Ring-LWE rumour.** QTC fell, but it was already falling after its October listing peak, and Abelian, which is also lattice-based, rose.
+
+**About CIRG.** The group says nothing about what prompted it, and it names no incident. Its membership leans heavily toward lattice cryptography: Lyubashevsky (a co-designer of ML-DSA/Dilithium), Peikert, Micciancio, Vaikuntanathan, Nguyen, Stephens-Davidowitz and Aggarwal, plus Jain and Lin, who build on lattice assumptions. It also includes factoring and RSA experts (Heninger, May, Tromer), proof-system researchers (Chiesa, Fenzi, Thaler), and Boneh, Green, Kalai, Tessaro, Rouach and Ryan Williams. One reading, and only an inference: a body set up to manage a disclosure, staffed largely by lattice experts, fits Aaronson's "theoretical cryptanalysis result" being about lattice problems (compare the 20 November Ring-LWE rumour). If that's right, it would matter to this project more than an ECDSA break would. Three of the five destination coins (ABEL, QTC, CELL) depend on lattice problems, and so does the post-quantum migration many chains are planning. A ready-made group for handling a disclosure also suggests the announcement isn't far off.
+
+**Monitor implication.** When CIRG's first statement is published, add its date to `events.csv`. Then check whether the lattice coins lagged QRL in the days before. With prices for both hash-based and lattice-based coins, the destination watch can tell a lattice break from an elliptic-curve break.
 
 **Interpretation.** If any lab insiders acted on non-public results, they did it in amounts too small for this monitor, or through silent routes (cash, stablecoins, private OTC trades). That fits Aaronson's 27 November account: the result he has specific information about is theoretical, which would give insiders no reason to exit. The monitor can rule out a large, broad exit before or during the rumours, and nothing more.
 
@@ -292,6 +298,9 @@ QTC has no inflow scores yet (it needs 60 days of market-adjusted data), but its
 ## Sources
 
 Added 30 November (November rumours):
+- Cryptography Incident Review Group: https://cirg.org/
+- CoinDesk, cryptographers form review group (29 Nov 2026): https://www.coindesk.com/tech/2026/11/29/top-cryptographers-form-review-group-as-rumors-swirl-over-ai-breakthroughs-in-encryption
+- ZeroHedge, Steve Weis's post and clarification: https://www.zerohedge.com/ai/cryptographys-biggest-names-assemble-code-break-response-team-cryptic-anthropic-post-sparks
 - Scott Aaronson, Shtetl-Optimized (posts of 24–27 Nov 2026): https://scottaaronson.blog/ ; "HOLY SHIT ×4": https://scottaaronson.blog/?p=10379
 - The Next Web, Aaronson says AI labs hold cryptography "bombshells": https://thenextweb.com/news/scott-aaronson-ai-labs-cryptography-rsa-rumours
 - Bitcoin World, Thorn's rumour timeline to The Guardian: https://bitcoinworld.co.in/ai-bitcoin-encryption-rumour-timeline/
