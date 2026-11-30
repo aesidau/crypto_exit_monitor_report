@@ -51,7 +51,7 @@ This project focuses on **type 2**, because it forces an exit that markets can r
 
 | Approach | What it detects | Why not chosen as the main tool |
 |---|---|---|
-| On-chain migration from exposed-key addresses (BigQuery, about US$30–100 a month) | Type 1 defensive moves | Cost. It also confuses defensive moves with theft. A prototype exists (`migration_monitor.py`). |
+| On-chain migration from exposed-key addresses (BigQuery, about US$30–100 a month) | Type 1 defensive moves | Cost. It also confuses defensive moves with theft. |
 | "Canary" bounty addresses with deliberately exposed keys, one set per algorithm | Anyone actually *using* a break | Complementary rather than competing. It detects use of the capability, not quiet knowledge of it. |
 | **Market-level type 2 monitor** (chosen) | Money leaving one algorithm family | Free and broad. Its weakness is sensitivity (see Limitations). |
 | **Destination watch** (added) | Buying in coins that use no elliptic curves | Tiny markets make small flows visible. |
