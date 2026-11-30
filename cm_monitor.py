@@ -28,8 +28,9 @@ What the monitor looks for, per signature family:
 Ethereum (secp256k1 accounts, BLS12-381 validators) and XRP (either key
 type) are watched on their own against both families.
 
-DESTINATION WATCH: QRL and Mochimo (hash-based signatures) and Abelian
-(lattice-based) use no elliptic curves at all. Their markets are tiny, so a
+DESTINATION WATCH: QRL and Mochimo (hash-based signatures) and Abelian,
+Quantus and Cellframe (lattice-based) use no elliptic curves on their own
+chains. Their markets are tiny, so a
 small group buying would show far more clearly than selling would in
 Bitcoin. Inflows are flagged against the crypto market, need volume to
 agree, and are checked for a family exit at the same time. Data: CoinGecko
@@ -44,6 +45,8 @@ Usage (Python 3.8+, no extra packages; matplotlib optional for a chart):
     python3 cm_monitor.py                  # update data, analyse, report
     python3 cm_monitor.py --events events.csv
     python3 cm_monitor.py --offline        # re-analyse cached data only
+    python3 cm_monitor.py --offline --dest-window 2026-09-28:2026-10-08
+                                           # compare all destination coins over a span
     python3 cm_monitor.py --offline --calibrate   # tune thresholds once (see below)
 
 Calibration: data before mid-May 2026 predates the AI-cryptanalysis concerns,
@@ -187,10 +190,23 @@ def update(data_dir, start):
 # Coins that rely only on post-quantum signatures, i.e. NOT on any elliptic
 # curve. Someone who believed elliptic-curve cryptography was broken would
 # have few places to go; these markets are tiny, so even modest buying shows.
-DEST = [  # (symbol, search name, signature type)
-    ("QRL", "Quantum Resistant Ledger", "hash-based (XMSS)"),
-    ("MCM", "Mochimo", "hash-based (WOTS+)"),
-    ("ABEL", "Abelian", "lattice-based"),
+#
+# Quantus and Cellframe are added to test whether QRL's early-October 2026
+# run-up was sector-wide. Two caveats, both shown in the report:
+#   QTC  Quantus mainnet launched 9 Sep 2026; QTC trading opened around
+#        6 Oct 2026 (first on near.com), so it has little or no history before
+#        then. Its scores need 60 days of data, so early moves show only as raw
+#        excess returns (marked *) in the window comparison.
+#   CELL Cellframe's native chain uses NIST post-quantum signatures, but most
+#        CELL trades as an ERC-20/BEP-20 token, i.e. still held under
+#        secp256k1 keys. Buying it is a weaker "exit" signal than QRL.
+# A CoinGecko id given here is used as-is; otherwise it is found by search.
+DEST = [  # (symbol, search name, signature type, CoinGecko id or None)
+    ("QRL", "Quantum Resistant Ledger", "hash-based (XMSS)", "quantum-resistant-ledger"),
+    ("MCM", "Mochimo", "hash-based (WOTS+)", "mochimo"),
+    ("ABEL", "Abelian", "lattice-based", "abelian"),
+    ("QTC", "Quantus", "lattice-based (ML-DSA); trading from ~6 Oct 2026", "quantus"),
+    ("CELL", "Cellframe", "lattice-based (Dilithium etc.); mostly traded as ERC-20/BEP-20", "cellframe"),
 ]
 CG_BASE = "https://api.coingecko.com/api/v3"
 _cg_last = 0.0
@@ -228,7 +244,10 @@ def cg_resolve(data_dir, key):
     """Find CoinGecko ids for DEST coins (cached in cg_ids.json)."""
     p = os.path.join(data_dir, "cg_ids.json")
     ids = json.load(open(p)) if os.path.exists(p) else {}
-    for sym, name, _ in DEST:
+    for sym, name, _, cid in DEST:
+        if cid:
+            ids[sym] = cid  # explicit id wins (avoids same-ticker tokens)
+            continue
         if sym in ids:
             continue
         res = cg_get("/search?" + urllib.parse.urlencode({"query": name}), key)
@@ -281,23 +300,29 @@ Z_DEST = 6.0          # tiny coins jump on rumours: high bar, and volume must ag
 Z_DEST_VOL = 2.0
 
 
-def dest_analyse(data_dir, days, market, exit_z, th, explained):
+def dest_analyse(data_dir, days, market, exit_z, th, explained, windows=()):
     """Inflows into post-quantum coins, relative to the crypto market."""
     idx = {d: i for i, d in enumerate(days)}
     rows, eps, table = [], [], {}
-    for sym, name, kind in DEST:
+    raw_rel = {}  # sym -> (excess return, is_beta_adjusted per day), for window comparisons
+    for sym, name, kind, _ in DEST:
         path = os.path.join(data_dir, f"dest_{sym.lower()}.csv")
         if not os.path.exists(path):
+            rows.append(f"  {sym}: no data cached yet (run without --offline to download)")
             continue
         with open(path, newline="") as fh:
             data = {r["day"]: r for r in csv.DictReader(fh)}
         p = [num(data.get(d, {}).get("price")) for d in days]
         v = [log_pos(data.get(d, {}).get("volume")) for d in days]
-        if sum(x is not None for x in p) < MIN_PERIODS:
-            rows.append(f"  {sym}: only {sum(x is not None for x in p)} days of data so far; "
-                        f"scoring starts after {MIN_PERIODS}")
-            continue
         r = [None] + [math.log(p[i] / p[i - 1]) if p[i] and p[i - 1] else None for i in range(1, len(days))]
+        # crude excess return (beta 1) for coins too new for a beta; replaced below when possible
+        raw_rel[sym] = ([r[i] - market[i] if None not in (r[i], market[i]) else None
+                         for i in range(len(days))], [False] * len(days))
+        first = next((d for d, x in zip(days, p) if x is not None), None)
+        if sum(x is not None for x in p) < MIN_PERIODS:
+            rows.append(f"  {sym}: only {sum(x is not None for x in p)} days of data so far "
+                        f"(from {first}); scoring starts after {MIN_PERIODS}")
+            continue
         b = rolling_beta(r, market)
         rel = [r[i] - b[i] * market[i] if None not in (r[i], b[i], market[i]) else None for i in range(len(days))]
         z1 = robust_z(rel)
@@ -305,6 +330,9 @@ def dest_analyse(data_dir, days, market, exit_z, th, explained):
         zv = robust_z(v)
         zv14 = rolling_mean(zv)
         table[sym] = (z1, z14, zv, rel)
+        crude, adj = raw_rel[sym]
+        raw_rel[sym] = ([rel[i] if rel[i] is not None else crude[i] for i in range(len(days))],
+                        [rel[i] is not None for i in range(len(days))])
         for i, d in enumerate(days):
             sharp = z1[i] is not None and z1[i] > Z_DEST and (zv[i] or 0) > Z_DEST_VOL
             slow = z14[i] is not None and z14[i] > Z_DEST and (zv14[i] or 0) > Z_DEST_VOL / 2
@@ -351,7 +379,24 @@ def dest_analyse(data_dir, days, market, exit_z, th, explained):
     L = ["", "Destination watch: coins with no elliptic curves",
          "  (positive = buying beyond what the crypto market explains; "
          f"{Z_DEST:.0f}+ with volume up is flagged)"]
-    kinds = {s: k for s, _, k in DEST}
+    kinds = {s: k for s, _, k, _ in DEST}
+
+    def pct(x):
+        return f"{100 * (math.exp(x) - 1):+.1f}%"
+
+    def co_moves(start, end):
+        """Each destination coin's total move beyond the market from start to end."""
+        js = [idx[d] for d in days if start <= d <= end]
+        out = []
+        for s, (rr, adj) in raw_rel.items():
+            xs = [rr[j] for j in js if rr[j] is not None]
+            if not xs:
+                out.append(f"{s} no data")
+                continue
+            star = "" if all(adj[j] for j in js if rr[j] is not None) else "*"
+            gaps = f" ({len(xs)}/{len(js)} days)" if len(xs) < len(js) else ""
+            out.append(f"{s} {pct(sum(xs))}{star}{gaps}")
+        return out
     if table:
         L.append(f"  {'day':10}  " + "  ".join(f"{s + ' 1d/14d/vol':>17}" for s in table))
         for d in days[-7:]:
@@ -377,6 +422,34 @@ def dest_analyse(data_dir, days, market, exit_z, th, explained):
             L.append(f"        near event: {label} ({ev.rstrip(']')}); {when}")
         if not m["near"] and not m["explained"]:
             L.append("        no family exit and no listed event: check the coin's own news")
+        if len(raw_rel) > 1:
+            # sector-wide or one coin? (a single buyer or coin news moves one coin only)
+            L.append("        all destination coins over this span: " + "; ".join(co_moves(m["start"], m["end"])))
+
+    # Requested windows (--dest-window): day-by-day comparison of all destination coins
+    for start, end in windows:
+        js = [idx[d] for d in days if start <= d <= end]
+        if not js:
+            L += ["", f"  Window {start} to {end}: no days in the data"]
+            continue
+        syms = list(raw_rel)
+        L += ["", f"  Window {start} to {end}: move beyond the market, by day "
+                  "(1-day inflow score in brackets where the coin has enough history)"]
+        L.append(f"  {'day':10}  " + "  ".join(f"{s:>15}" for s in syms))
+        for j in js:
+            cells = []
+            for s in syms:
+                rr, adj = raw_rel[s]
+                if rr[j] is None:
+                    cells.append(f"{'-':>15}")
+                    continue
+                z = table[s][0][j] if s in table else None
+                c = pct(rr[j]) + ("" if adj[j] else "*") + (f" ({z:.1f})" if z is not None else "")
+                cells.append(f"{c:>15}")
+            L.append(f"  {days[j]}  " + "  ".join(cells))
+        L.append(f"  {'total':10}  " + "  ".join(f"{c.split(' ', 1)[1]:>15}" for c in co_moves(start, end)))
+    if raw_rel and (windows or merged):
+        L.append("  * = crude excess return (coin minus market median, beta 1): too little history for a beta.")
     L.append("  Daily scores: cm_dest_scores.csv (excess_return_pct = move beyond the market that day).")
     L.append("  Note: free CoinGecko history covers the last 365 days; the cache grows from there.")
     return L
@@ -464,7 +537,7 @@ def fmt(z):
 # ------------------------------------------------------------------ analysis
 
 def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
-            calib_end="2026-05-15", target=1.0):
+            calib_end="2026-05-15", target=1.0, dest_windows=()):
     raw = {a: load_cache(data_dir, a) for a in ASSETS}
     raw = {a: d for a, d in raw.items() if d}
     if not raw:
@@ -772,7 +845,7 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
     n_exp = len(episodes) - len(live)
     if n_exp:
         L.append(f"\n{n_exp} episodes overlap events.csv and are omitted (see cm_episodes.csv).")
-    L += dest_analyse(data_dir, days, market, exit_z, th, explained)
+    L += dest_analyse(data_dir, days, market, exit_z, th, explained, dest_windows)
     L += ["", "STRONG = price exit plus two supporting signals and nothing against.",
           "Files: cm_report.txt, cm_episodes.csv, cm_scores.csv" +
           (", cm_chart.png" if _chart(days, exit_z, out_prefix, th) else "")]
@@ -823,13 +896,24 @@ def main():
                     help="last day of the baseline (default 2026-05-15, before AI-crypto concerns)")
     ap.add_argument("--target", type=float, default=1.0,
                     help="false episodes per year to allow in the baseline (default 1)")
+    ap.add_argument("--dest-window", action="append", default=[], metavar="START:END",
+                    help="compare all destination coins day by day over this span, "
+                         "e.g. 2026-09-28:2026-10-08 (repeatable)")
     a = ap.parse_args()
+    windows = []
+    for w in a.dest_window:
+        try:
+            s_, e_ = (date.fromisoformat(x.strip()).isoformat() for x in w.split(":"))
+        except ValueError:
+            ap.error(f"--dest-window must be YYYY-MM-DD:YYYY-MM-DD, got {w!r}")
+        windows.append((s_, e_))
     if not a.offline:
         print("Updating data from Coin Metrics ...")
         update(a.data, a.start)
         print("Updating post-quantum coins from CoinGecko (slow without a key: ~13 s per call) ...")
         update_dest(a.data, a.cg_key)
-    analyse(a.data, a.events, calibrate=a.calibrate, calib_end=a.calib_end, target=a.target)
+    analyse(a.data, a.events, calibrate=a.calibrate, calib_end=a.calib_end, target=a.target,
+            dest_windows=windows)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # Can market data reveal a secret break in crypto's signature algorithms?
 
-*An experiment in detecting early "exits" from vulnerable cryptography, using free public data. Data to 28 November 2026.*
+*An experiment in detecting early "exits" from vulnerable cryptography, using free public data. Data to 29 November 2026.*
 
 ## Summary
 
@@ -8,6 +8,7 @@
 - **Approach.** A free monitor (`cm_monitor.py`) that runs on a laptop. It groups coins by the signature algorithm that secures them, looks for money leaving one group relative to the others, and watches for buying in the few coins that use no elliptic curves at all.
 - **Result 1: no large exit.** Since mid-May 2026, no signature family shows an exit that stands out against nearly four years of market history.
 - **Result 2: one notable signal, in the destination coins.** QRL, a small coin secured by hash-based signatures, rose about 36% beyond the market between 30 September and 6 October 2026. That was before 7 October, when Ethereum Foundation researcher Justin Drake publicly warned that AI could break the cryptography behind most wallets. QRL had no project news at the time, and it is the only stretch of sustained, news-free buying in the year of data. It is consistent with early positioning by a small group, but it does not prove advance knowledge.
+- **The signal was not QRL's alone.** On 2 October, Abelian, Cellframe and the newly listed Quantus also jumped 11–78% beyond the market, and Quantus had been climbing since 27 September. That points to a sector-wide move. A sector-wide move fits either early positioning or a public trigger that hasn't been found yet, so the next step is to search for public discussion between 27 September and 2 October.
 - **Main limitation.** A small group moving its own assets is mostly invisible in aggregate market data. The monitor can only rule out large, broad exits.
 
 ## 1. The problem
@@ -68,7 +69,7 @@ This project focuses on **type 2**, because it forces an exit that markets can r
 | secp256k1 (ECDSA/Schnorr) | BTC, LTC, DOGE, BCH, DASH, ZEC, TRX, BNB | Zcash's transparent addresses use secp256k1 |
 | Ed25519 | SOL, ADA, XLM, ALGO, NEAR, DOT, APT, SUI, XTZ | Polkadot uses the closely related sr25519 |
 | Watched on their own | ETH, XRP | ETH: secp256k1 accounts and BLS12-381 validators. XRP: either key type |
-| Destinations (no elliptic curves) | QRL, MCM (hash-based); ABEL (lattice-based) | Small markets |
+| Destinations (no elliptic curves) | QRL, MCM (hash-based); ABEL, QTC, CELL (lattice-based) | Small markets. Quantus (QTC) launched 9 Sep 2026. Most Cellframe (CELL) trades as an ERC-20/BEP-20 token, still held under secp256k1 keys |
 
 ### How it detects an exit
 
@@ -97,6 +98,7 @@ Data before 15 May 2026 predates the AI-cryptanalysis concerns, so any "exit" th
 ```
 python3 cm_monitor.py --events events.csv               # update data and report
 python3 cm_monitor.py --offline --calibrate --events events.csv   # one-off calibration
+python3 cm_monitor.py --events events.csv --dest-window 2026-09-28:2026-10-08   # compare all destination coins over a span
 ```
 
 It writes `cm_report.txt`, `cm_episodes.csv`, `cm_scores.csv` and `cm_dest_scores.csv`, plus a chart if matplotlib is installed. Run it daily with cron or Task Scheduler.
@@ -167,9 +169,35 @@ All three followed public news. That confirms the destination watch registers re
 - Starknet's rally on its quantum-resistance plans came later: its CEO's post was on 8 October and StarkWare's confirmation on 10 October, according to the timestamps in their post IDs.
 - QRL's own updates reported only audit progress.
 
+### Was it only QRL?
+
+To test whether this was one buyer or the whole sector, Quantus (QTC) and Cellframe (CELL) were added to the destination watch. Each coin's move beyond the market, from the run with data to 29 November (1-day score in brackets):
+
+| Day | QRL | ABEL | QTC* | CELL |
+|---|---|---|---|---|
+| 28 Sep | +4.5% (1.4) | +3.2% (1.7) | +103.0% | +0.0% (0.2) |
+| 29 Sep | −5.3% (−1.3) | −2.4% (−1.1) | +26.2% | +1.4% (0.5) |
+| 30 Sep | −1.0% (−0.1) | +5.7% (2.8) | −3.0% | +0.8% (0.4) |
+| **1 Oct** | **+14.6% (3.9)** | −0.9% (−0.3) | **+31.6%** | +1.4% (0.5) |
+| **2 Oct** | **+11.7% (3.2)** | **+18.9% (8.2)** | **+77.6%** | **+19.2% (4.6)** |
+| 3 Oct | +5.1% (1.5) | −9.1% (−4.3) | −22.9% | +4.5% (1.3) |
+| 4 Oct | −1.6% (−0.3) | −4.0% (−1.7) | −21.6% | +5.5% (1.5) |
+| 5 Oct | −2.8% (−0.6) | −4.8% (−2.1) | −18.5% | −16.8% (−4.4) |
+| 6 Oct | +5.6% (1.6) | +3.4% (1.7) | +11.1% | −2.7% (−0.5) |
+| 7 Oct *(warning)* | +36.1% (8.5) | +15.9% (6.9) | +34.4% | +8.1% (2.1) |
+
+\* QTC has too little history for a market-sensitivity estimate or a score, so its figures are crude (coin minus the market median). Mochimo has data only from 22 October.
+
+- **2 October was a sector-wide day.** Every destination coin with data rose sharply beyond the market. Abelian's 8.2 would have been flagged if its volume had risen, but trading that day was only about US$34,000.
+- **Quantus moved first and most.** It rose about 460% from the 27 September close to the 2 October close, with daily volume up from about US$50,000 to US$1.9 million. Its run started before its 30 September update saying NEAR Intents access was "coming very soon". It was then a three-week-old coin on one small exchange, with a normal daily swing of about 10%. A single wallet held about 73% of circulating supply on 5 October. Pre-listing speculation in a coin like that is common, so its move is weak evidence on its own.
+- **Abelian and Cellframe gave their gains back within days, but QRL did not.**
+- **Data caveat:** Cellframe's reported volume fell about tenfold in November, probably because a market dropped out of CoinGecko's data. Its volume scores now sit far below normal, so the monitor will rarely flag Cellframe until its baseline catches up.
+
+Under the test set out in Next steps, a sector-wide move points to early positioning across the sector rather than one buyer. But several coins jumping on the same day also fits a shared public trigger, such as a post, a list of "quantum-safe coins", or Quantus's own listing news, that hasn't been found yet.
+
 ### Interpretation
 
-QRL's normal pattern is to jump on public quantum news and then settle. Early October is the one exception in the data: a week of buying, with no news behind it, that started six days before the most prominent public warning that AI could break elliptic curves. That matches the hypothesis.
+QRL's normal pattern is to jump on public quantum news and then settle. Early October is the one exception in the data: a week of buying, with no news behind it, that started six days before the most prominent public warning that AI could break elliptic curves. The other destination coins show the same thing. Quantus rose from 27 September, and all of them jumped on 2 October. That matches the hypothesis, and it argues against a single buyer of QRL.
 
 It is **not** proof:
 
@@ -177,6 +205,7 @@ It is **not** proof:
 - **Short history:** 244 days, all during a year of rising quantum concern.
 - **Small amounts:** trading volume barely rose, so a few speculators could explain the move.
 - **Unknown cause:** the buyers could have had real inside knowledge, or seen Drake's argument forming before it went viral, or drawn conclusions from Anthropic's July post, or simply been speculating.
+- **Same-day moves suggest a shared trigger:** several coins jumping on the same day fits a public post or sector call as well as quiet insiders.
 - **No confirmed break:** even informed buying would show only that someone took the risk seriously, not that a break exists.
 
 ## 5. Limitations
@@ -195,8 +224,8 @@ It is **not** proof:
 
 ## 6. Next steps
 
-1. **Add Quantus and Cellframe to the destination watch.** If they also rose on 1–2 October, that points to sector-wide early positioning. If only QRL moved, a single buyer or local speculation is more likely.
-2. **Check what was said publicly from 28 September to 1 October** about AI, ECDSA or quantum risk, on X and in crypto news.
+1. ~~Add Quantus and Cellframe to the destination watch.~~ **Done (30 November).** The move was sector-wide on 2 October, and Quantus led from 27 September (see "Was it only QRL?").
+2. **Check what was said publicly from 27 September to 2 October** about AI, ECDSA, quantum risk or "quantum-safe coins", on X and in crypto news. Include Quantus's own announcements and any posts that named several of these coins together. This is now the deciding test: a shared public trigger would explain the sector-wide move, and finding none would strengthen the early-positioning reading.
 3. **Run the monitor daily, and recalibrate the destination watch** once its locally cached history passes a year.
 4. **Run a power test:** plant exits of known size into the real data to state the smallest exit the monitor can detect.
 5. **Deploy canary addresses** for secp256k1, Ed25519 and BLS12-381. Market data can't see small insiders, but canaries detect anyone *using* a break, of any size.
