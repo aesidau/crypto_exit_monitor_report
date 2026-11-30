@@ -1,0 +1,221 @@
+# Can market data reveal a secret break in crypto's signature algorithms?
+
+*An experiment in detecting early "exits" from vulnerable cryptography, using free public data. Data to 28 November 2026.*
+
+## Summary
+
+- **Question.** If someone privately discovered how to break a signature algorithm that cryptocurrencies rely on, would the people who knew move their holdings before the news became public, and could that be seen in public data?
+- **Approach.** A free monitor (`cm_monitor.py`) that runs on a laptop. It groups coins by the signature algorithm that secures them, looks for money leaving one group relative to the others, and watches for buying in the few coins that use no elliptic curves at all.
+- **Result 1: no large exit.** Since mid-May 2026, no signature family shows an exit that stands out against nearly four years of market history.
+- **Result 2: one notable signal, in the destination coins.** QRL, a small coin secured by hash-based signatures, rose about 36% beyond the market between 30 September and 6 October 2026. That was before 7 October, when Ethereum Foundation researcher Justin Drake publicly warned that AI could break the cryptography behind most wallets. QRL had no project news at the time, and it is the only stretch of sustained, news-free buying in the year of data. It is consistent with early positioning by a small group, but it does not prove advance knowledge.
+- **Main limitation.** A small group moving its own assets is mostly invisible in aggregate market data. The monitor can only rule out large, broad exits.
+
+## 1. The problem
+
+### Background
+
+Through 2026, several developments raised concern that the mathematics securing cryptocurrencies could be weakened:
+
+- In July 2026, Anthropic reported that one of its models had found improved attacks on cryptographic algorithms: a post-quantum signature candidate (HAWK) and reduced versions of AES. Anthropic stated that the findings did not affect any production systems.
+- Estimates of the quantum computing resources needed to break elliptic-curve cryptography (ECC) fell sharply during 2025–2026.
+- On 7 October 2026, Justin Drake publicly urged the industry to plan for "bunker mode": moving funds to fresh addresses whose public keys have never been revealed. His concern was that AI might break ECDSA before quantum computers do. The warning drew a mix of support and pushback.
+
+Bitcoin, Ethereum and most other chains rely on a small number of elliptic curves. If one were broken privately, the people who knew would have a strong incentive to protect their own holdings first.
+
+### Hypothesis
+
+People who learn of a coming break would move their crypto away from the vulnerable algorithm before disclosure. If enough value moves, it should show up in public market data. Large holders who still believe in crypto might prefer more robust coins over leaving crypto entirely.
+
+### Two kinds of vulnerability
+
+How people would protect themselves depends on which kind of exposure they fear:
+
+| Type | What is exposed | Defence | Visible as |
+|---|---|---|---|
+| **1. At rest** | Coins on addresses whose public key is already published on-chain (for example after the address has spent) | Move to a fresh address that shows only a hash of its key. This stays on the same chain and algorithm. | Movements on-chain. These are hard to tell apart from theft, because both look like exposed coins moving to new addresses. |
+| **2. In flight** | Every spend publishes the public key while the transaction waits to be confirmed. An attacker who can derive the private key within minutes can redirect the funds. | **No address on that chain is safe.** The only defence is to leave the algorithm: sell, or move into assets secured differently. | Price and flow patterns: one algorithm family sold off relative to others, plus buying in alternatives. |
+
+This project focuses on **type 2**, because it forces an exit that markets can register. Public "bunker mode" advice addresses type 1, so a type 2 exit cannot be explained by that advice.
+
+## 2. Approach
+
+### Principles
+
+- **Aggregate only.** The monitor measures whole markets and networks. It does not try to identify or track individuals' wallets, which would mean de-anonymising private people.
+- **Free data, laptop-scale.** Everything runs from free public APIs on an ordinary laptop.
+- **Calibrated against history.** Thresholds are set from a period when no such exit should exist, so that a flag means "unusual against real market history".
+
+### Approaches considered
+
+| Approach | What it detects | Why not chosen as the main tool |
+|---|---|---|
+| On-chain migration from exposed-key addresses (BigQuery, about US$30–100 a month) | Type 1 defensive moves | Cost. It also confuses defensive moves with theft. A prototype exists (`migration_monitor.py`). |
+| "Canary" bounty addresses with deliberately exposed keys, one set per algorithm | Anyone actually *using* a break | Complementary rather than competing. It detects use of the capability, not quiet knowledge of it. |
+| **Market-level type 2 monitor** (chosen) | Money leaving one algorithm family | Free and broad. Its weakness is sensitivity (see Limitations). |
+| **Destination watch** (added) | Buying in coins that use no elliptic curves | Tiny markets make small flows visible. |
+
+## 3. The tool: `cm_monitor.py`
+
+### Data sources (all free)
+
+- **Coin Metrics Community API.** No key needed. Daily price, trading volume, active addresses and transfers, plus exchange inflows, outflows and balances for Bitcoin and Ethereum, with full history.
+- **CoinGecko public API.** No key needed, though a free Demo key is faster. Daily price and volume for the destination coins, limited to the last 365 days.
+
+### Coins grouped by signature algorithm
+
+| Group | Coins | Note |
+|---|---|---|
+| secp256k1 (ECDSA/Schnorr) | BTC, LTC, DOGE, BCH, DASH, ZEC, TRX, BNB | Zcash's transparent addresses use secp256k1 |
+| Ed25519 | SOL, ADA, XLM, ALGO, NEAR, DOT, APT, SUI, XTZ | Polkadot uses the closely related sr25519 |
+| Watched on their own | ETH, XRP | ETH: secp256k1 accounts and BLS12-381 validators. XRP: either key type |
+| Destinations (no elliptic curves) | QRL, MCM (hash-based); ABEL (lattice-based) | Small markets |
+
+### How it detects an exit
+
+1. **Market adjustment.** Each coin's daily return has its usual sensitivity to the overall market (its beta, from the previous 180 days) removed. Otherwise high-risk altcoins, which swing harder in every rally and crash, would look like they were being "exited" whenever the market moved.
+2. **Family comparison.** Each family's median coin is compared with the other family. Using the median means a single coin's surge, such as NEAR's 187% in September 2026, cannot move the whole group.
+3. **Two speeds.** It checks a sharp one-day move and a gradual move summed over 14 days, since informed holders would likely move steadily.
+4. **Breadth.** At least 60% of a family's coins must be lagging.
+5. **Robust scoring.** Each day is scored against the median and spread of the previous 180 days only, so a spike cannot hide in its own baseline.
+6. **Supporting evidence:** heavier trading volume, more on-chain activity, or more coins deposited to exchanges (an exit means selling).
+7. **Evidence against:** rising withdrawals to self-custody, which suggests a type 1 response instead.
+8. **Ratings.** Strong means two supporting signals and nothing against. Moderate means one supporting signal. Weak means price alone, or evidence against.
+9. **Events.** A list of known public events (crashes, rallies, warnings) labels flags that have an ordinary explanation. Destination-coin episodes are never hidden. The report says whether buying started *before* or *after* the nearest event.
+
+### Destination watch
+
+QRL, Mochimo and Abelian use no elliptic curves. A holder who believed ECC was broken but wanted to stay in crypto would have few places to go, and these markets are tiny: QRL trades well under US$1 million on a typical day. The monitor flags buying beyond what the market explains, requires trading volume to rise too, and checks whether a family exit was happening at the same time.
+
+### Calibration
+
+Data before 15 May 2026 predates the AI-cryptanalysis concerns, so any "exit" there is treated as a false alarm. Calibration raises all thresholds together until that baseline produces no more than about one episode per year. Events are ignored during calibration, so that a hand-picked list of explanations cannot flatter the result.
+
+**Result:** thresholds had to rise by 70%. A one-day or 14-day family score of 6.8 now counts as abnormal, or 5.1 for a 14-day move with supporting signals. The baseline (August 2022 to May 2026) then produced 0.81 false episodes per year. Crypto returns have very fat tails, so ordinary rotations between groups of coins happen several times a year.
+
+### Usage
+
+```
+python3 cm_monitor.py --events events.csv               # update data and report
+python3 cm_monitor.py --offline --calibrate --events events.csv   # one-off calibration
+```
+
+It writes `cm_report.txt`, `cm_episodes.csv`, `cm_scores.csv` and `cm_dest_scores.csv`, plus a chart if matplotlib is installed. Run it daily with cron or Task Scheduler.
+
+### Validation
+
+The tool was tested on synthetic data with planted scenarios. It caught:
+
+- a slow secp256k1 exit with rising exchange deposits (rated strong);
+- a one-day Ed25519 exit (moderate);
+- an exit accompanied by rising withdrawals (rated weak, as type 1);
+- a destination inflow during a family exit.
+
+It correctly ignored:
+
+- market-wide crashes and rallies, even with the Ed25519 coins made 60% more market-sensitive;
+- a single-coin crash and a single-coin month-long surge;
+- a lone withdrawal spike;
+- a lone destination pump, which it labelled as coin news.
+
+## 4. Results
+
+### Signature families: no large exit
+
+- **After the baseline (15 May to 28 November 2026):** no episode clears the calibrated thresholds. That period includes the Zcash Orchard flaw (29 May), Anthropic's July post, and the bunker-mode warning (7 October). Current scores are all below 2.
+- **The remaining baseline episodes** match ordinary market events: the Celsius-era crash (June 2022), the January 2023 altcoin rebound, and the Solana-led rally and reversal of late 2023.
+- **Before calibration**, the 2026 flags were also ordinary market events:
+  - the 5 February crash, when Bitcoin recorded its largest-ever realised loss;
+  - the late-August rally, led by XRP and Zcash;
+  - the September altcoin rotation.
+
+### Destination coins: one notable signal
+
+The monitor flagged three inflows into the coins that use no elliptic curves:
+
+| Date | Coin | Peak score | Nearest public event |
+|---|---|---|---|
+| 31 March 2026 | QRL | 6.5 | Google Research whitepaper on the quantum threat to Bitcoin, the same day |
+| 7 October 2026 | QRL | 8.5 | Drake's "bunker mode" warning, the same day |
+| 16 October 2026 | ABEL | 13.0 | Nine days after the warning |
+
+All three followed public news. That confirms the destination watch registers real cryptography-driven buying, but none of these spikes came before its event.
+
+**The run-up before the 7 October warning**, from `cm_dest_scores.csv`:
+
+| Day | QRL move beyond the market | 1-day score | 14-day score | Volume score |
+|---|---|---|---|---|
+| 28 Sep | +4.5% | 1.39 | −0.02 | −0.49 |
+| 29 Sep | −5.3% | −1.34 | −0.52 | −0.68 |
+| 30 Sep | −1.0% | −0.09 | −0.47 | −0.93 |
+| **1 Oct** | **+14.6%** | **3.93** | 0.91 | 1.30 |
+| **2 Oct** | **+11.7%** | **3.22** | 2.27 | 1.52 |
+| 3 Oct | +5.1% | 1.53 | 2.51 | 0.50 |
+| 4 Oct | −1.6% | −0.31 | 2.29 | 0.05 |
+| 5 Oct | −2.8% | −0.63 | 2.23 | −0.51 |
+| 6 Oct | +5.6% | 1.61 | **3.30** | 0.94 |
+| 7 Oct *(warning)* | +36.1% | 8.49 | 5.36 | 2.68 |
+| 8 Oct | +9.2% | 2.50 | 6.37 | 3.48 |
+
+**How often does QRL do this?** Over 244 scored days:
+
+- **Four days had a one-day score of 3 or more:** 31 March, 1 October, 2 October and 7 October. Only 1–2 October lack a public trigger.
+- **There was one back-to-back pair of such days:** 1–2 October.
+- **The 14-day score passed 3.3 once:** on 6 October, the day before the warning.
+
+**No public trigger was found for 1 October.**
+
+- Starknet's rally on its quantum-resistance plans came later: its CEO's post was on 8 October and StarkWare's confirmation on 10 October, according to the timestamps in their post IDs.
+- QRL's own updates reported only audit progress.
+
+### Interpretation
+
+QRL's normal pattern is to jump on public quantum news and then settle. Early October is the one exception in the data: a week of buying, with no news behind it, that started six days before the most prominent public warning that AI could break elliptic curves. That matches the hypothesis.
+
+It is **not** proof:
+
+- **Hindsight:** the period was examined because a big event followed it, and run-ups before widely discussed news are common.
+- **Short history:** 244 days, all during a year of rising quantum concern.
+- **Small amounts:** trading volume barely rose, so a few speculators could explain the move.
+- **Unknown cause:** the buyers could have had real inside knowledge, or seen Drake's argument forming before it went viral, or drawn conclusions from Anthropic's July post, or simply been speculating.
+- **No confirmed break:** even informed buying would show only that someone took the risk seriously, not that a break exists.
+
+## 5. Limitations
+
+- **Small actors are mostly invisible.** Crypto trades tens of billions of dollars a day. A few people moving even large personal holdings will not stand out from normal market swings. The calibrated monitor can only rule out large, broad exits.
+- **Silent exits:**
+  - moving to cash, gold or other traditional assets leaves no trace in crypto data;
+  - exits into stablecoins on Ethereum or Tron stay on secp256k1, so they don't register as leaving it;
+  - private over-the-counter trades never show up as exchange flows.
+- **Free data gaps:**
+  - exchange flows are free only for Bitcoin and Ethereum;
+  - Solana, NEAR, Aptos and Sui have price and volume only;
+  - CoinGecko's free history covers just the last year.
+- **Lattice-based schemes are not beyond suspicion.** Anthropic's July findings targeted HAWK, a lattice-based scheme. Hash-based coins such as QRL are the cleaner destination.
+- **Events lists are subjective.** That is why they are kept out of calibration, and why destination episodes are never hidden.
+
+## 6. Next steps
+
+1. **Add Quantus and Cellframe to the destination watch.** If they also rose on 1–2 October, that points to sector-wide early positioning. If only QRL moved, a single buyer or local speculation is more likely.
+2. **Check what was said publicly from 28 September to 1 October** about AI, ECDSA or quantum risk, on X and in crypto news.
+3. **Run the monitor daily, and recalibrate the destination watch** once its locally cached history passes a year.
+4. **Run a power test:** plant exits of known size into the real data to state the smallest exit the monitor can detect.
+5. **Deploy canary addresses** for secp256k1, Ed25519 and BLS12-381. Market data can't see small insiders, but canaries detect anyone *using* a break, of any size.
+
+## Sources
+
+- Anthropic, "Discovering cryptographic weaknesses with Claude" (28 July 2026): https://www.anthropic.com/research/discovering-cryptographic-weaknesses
+- Physics World, new findings shortening the road to cryptographically relevant quantum computers: https://physicsworld.com/a/new-findings-shorten-the-road-to-cryptographically-relevant-quantum-computers/
+- "Bunker mode" overview (IQ.wiki): https://iq.wiki/crypto-bunker-mode
+- Forklog, experts on the bunker-mode proposal: https://forklog.com/en/news/experts-criticize-justin-drakes-call-to-move-bitcoin-to-new-addresses-over-ai-risk
+- Glassnode, "Measuring Bitcoin's Quantum-Exposed Supply": https://insights.glassnode.com/measuring-bitcoins-quantum-exposed-supply/
+- Chainstack, Zcash pools, Ironwood and zcashd end-of-life: https://chainstack.com/what-is-zcash/amp/
+- Google Quantum AI, cryptocurrency whitepaper (post-quantum blockchains): https://quantumai.google/static/site-assets/downloads/cryptocurrency-whitepaper.pdf
+- CCN, QRL jump after Google's quantum research (31 March 2026): https://www.ccn.com/analysis/crypto/qrl-crypto-price-prediction-google-quantum-computing-crack-bitcoin-eth/
+- Crypto.news, QRL and Zcash surge on quantum fears (21 May 2026): https://crypto.news/privacy-coins-zcash-and-qrl-surge-on-quantum-fears/
+- Phemex, QRL's early-October 2026 rise: https://phemex.com/academy/what-is-qrl-crypto
+- Phemex, quantum-resistant tokens (Quantus, Starknet): https://phemex.com/academy/quantum-resistant-crypto-tokens
+- Starknet rally on quantum-security plans (October 2026): https://usethebitcoin.com/news/starknet-price-surge-layer-1-quantum-security/
+- Glassnode altcoin-season signal (21 September 2026), via Forklog: https://forklog.com/en/glassnode-detects-onset-of-altcoin-season/
+- The Block, Bitcoin flash crash (5 February 2026): https://www.theblock.co/post/388759/bitcoin-sees-flash-crash-60000
+- Coin Metrics Community data: https://docs.coinmetrics.io/packages/coin-metrics-community-data
+- CoinGecko keyless public API: https://docs.coingecko.com/docs/keyless-public-api
