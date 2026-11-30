@@ -10,6 +10,7 @@
 - **Result 2: one notable signal, in the destination coins.** QRL, a small coin secured by hash-based signatures, rose about 36% beyond the market between 30 September and 6 October 2026. That was before 7 October, when Ethereum Foundation researcher Justin Drake publicly warned that AI could break the cryptography behind most wallets. QRL had no project news at the time, and it is the only stretch of sustained, news-free buying in the year of data. It is consistent with early positioning by a small group, but it does not prove advance knowledge.
 - **The signal was not QRL's alone.** On 2 October, Abelian, Cellframe and the newly listed Quantus also jumped 11–78% beyond the market, and Quantus had been climbing since 27 September. That points to a sector-wide move. A news search found public explanations for the timing: Vitalik Buterin's 27 September essay putting quantum-safe cryptography on Ethereum's roadmap, OpenAI's widely trailed AI-maths release, and Quantus's own listing run. Early October now looks more like a narrative trade than insider positioning.
 - **Result 3: the November "AI lab broke cryptography" rumours left no exit in the data.** The rumours started on 15 November. Scott Aaronson then wrote that he is "virtually certain" AI labs hold unreleased cryptanalysis results. Neither moved the signature families, and money didn't flow into post-quantum coins. Bitcoin's fall started two weeks before the first rumour, which itself was offered as an explanation for falling prices.
+- **Result 4: the result is a quantum attack on structured lattices, not elliptic curves (30 November).** Reuters, two title hashes and Aaronson all point to a forthcoming Anthropic paper. It describes a quasi-polynomial *quantum* algorithm for module lattices of small rank over power-of-two cyclotomic rings, the structure behind ML-KEM and ML-DSA. It needs a quantum computer, has impractical constants, and doesn't touch the elliptic curves securing Bitcoin and Ethereum. Before the news broke, the market showed no sign that anyone had acted on it.
 - **Main limitation.** A small group moving its own assets is mostly invisible in aggregate market data. The monitor can only rule out large, broad exits.
 
 ## 1. The problem
@@ -257,6 +258,10 @@ This is the scenario the project was built for: public claims that people inside
 | 29 Nov, 08:29 UTC | Anthropic engineer Steve Weis posts the CIRG link with no comment, and the post goes viral. At 16:25 UTC he clarifies that CIRG is independent of Anthropic and that his post wasn't an announcement. (Times decoded from the X post IDs.) |
 | 29 Nov, 15:33 UTC | Fenzi renames the workshop panel from "Understanding the Anthropic results" to "Discussion" (commit fc671dd). That's seven hours after Weis's post and four hours before Curran's. |
 | 29 Nov, 19:49 UTC | AI commentator Andrew Curran posts that Anthropic presented a theoretical cryptanalysis result at the workshop, and points out the overlap with CIRG (about 1.7 million views). |
+| 30 Nov, 01:45 UTC | Charles Hoskinson (Cardano founder), saying he had been briefed, posts a SHA-256 hash committing to the paper's title. Cryptographer Nadim Kobeissi later posts a SHA3-256 hash of the same title and says the result is significant but doesn't affect RSA, Bitcoin or Ethereum. |
+| 30 Nov, 12:10 UTC | Michael Debono (OtterSec) posts the title, found by guessing candidates with AI help: **"Quasi-polynomial quantum algorithms for integral lattices and module lattices of small rank over power-of-two cyclotomic rings"**. Checked here on 1 Dec: it matches both hashes (SHA-256 `cfbaf75b…f335a4`, SHA3-256 `560296b3…2aa387`). |
+| 30 Nov | Reuters, citing three sources, reports that Anthropic plans an announcement on the security of *post-quantum* encryption, not RSA-2048. The Guardian reports that it affects ML-KEM and needs a quantum computer. As of 19:35 UTC the paper isn't out. |
+| 30 Nov | Aaronson's post "Now It Can Be Told": if correct, Ring-LWE and Module-LWE "can no longer be considered quantumly hard". The constants make it impractical, it is "not an imminent danger" to current encryption, and generic LWE is "apparently still standing". |
 
 **What the market data shows** (moves beyond the market; BTC is its raw price change):
 
@@ -292,6 +297,15 @@ So CIRG is, in effect, the workshop's academic participants. Vaikuntanathan has 
 
 The evidence points to **lattice** cryptography, not elliptic curves. If so, the type-2 exit this monitor looks for (leaving secp256k1 or Ed25519) isn't the relevant trade. The relevant test is whether the lattice destinations (ABEL, QTC, CELL) were sold relative to hash-based QRL after 16 November. They weren't. From 15 to 19 November, ABEL rose 5.8% beyond the market, while QTC (−6.1%), CELL (−7.6%) and QRL (−7.5%) fell about equally. And neither signature family showed any exit. This is consistent with Aaronson's description of a theoretical result with no immediate danger to deployed systems. Given what the participants heard, they had no reason to sell anything.
 
+**What the result means for this project (30 November).**
+- **Elliptic curves aren't affected.** The algorithm is quantum and targets structured lattices. Any quantum computer able to run it could already break secp256k1 and Ed25519 with Shor's algorithm. So the type-2 exit this monitor looks for has no new reason to happen.
+- **It hits the coins people would move to.** ML-DSA (Dilithium) and ML-KEM rest on exactly these module lattices. QTC uses ML-DSA-87, and CELL's native chain uses Dilithium among others; Abelian is lattice-based too (its exact scheme isn't checked here). Hash-based QRL and MCM are untouched. So is generic, unstructured LWE.
+- **It decides an argument.** On 9 October, Hoskinson rejected Buterin's warning that AI-accelerated maths could weaken lattice cryptography. Cardano's post-quantum plans use lattices, while Ethereum's roadmap moved to hash-based signatures. Hoskinson was among those briefed before publication.
+- **Insider test, so far:** no sign of anyone acting before the news.
+  - From 15 to 19 November (workshop to first lattice rumour), lattice coins weren't sold relative to QRL (see above).
+  - ADA didn't lag ETH: relative to the market median, ADA−ETH was −2.8 points (1–14 Nov), +3.8 (15–19 Nov) and +0.7 (20–29 Nov). Those are simple market-adjusted returns.
+- **Public-reaction test:** pending. Data for 30 November will be available on 1 December, afternoon Melbourne time. Expect hash-based QRL to beat the lattice coins, and possibly ETH to beat ADA. Add the paper's publication date to `events.csv` once it is out.
+
 **About CIRG.** The group says nothing about what prompted it, and it names no incident. Its membership leans heavily toward lattice cryptography: Lyubashevsky (a co-designer of ML-DSA/Dilithium), Peikert, Micciancio, Vaikuntanathan, Nguyen, Stephens-Davidowitz and Aggarwal, plus Jain and Lin, who build on lattice assumptions. It also includes factoring and RSA experts (Heninger, May, Tromer), proof-system researchers (Chiesa, Fenzi, Thaler), and Boneh, Green, Kalai, Tessaro, Rouach and Ryan Williams. A body set up to manage a disclosure, staffed largely by lattice experts, fits Aaronson's "theoretical cryptanalysis result" being about lattice problems. The workshop programme above now supports this reading, though nothing has been announced. If that's right, it would matter to this project more than an ECDSA break would. Three of the five destination coins (ABEL, QTC, CELL) depend on lattice problems, and so does the post-quantum migration many chains are planning. A ready-made group for handling a disclosure also suggests the announcement isn't far off.
 
 **Monitor implication.** When CIRG's first statement is published, add its date to `events.csv`. Then check whether the lattice coins lagged QRL in the days before. With prices for both hash-based and lattice-based coins, the destination watch can tell a lattice break from an elliptic-curve break.
@@ -321,6 +335,15 @@ The evidence points to **lattice** cryptography, not elliptic curves. If so, the
 5. **Deploy canary addresses** for secp256k1, Ed25519 and BLS12-381. Market data can't see small insiders, but canaries detect anyone *using* a break, of any size.
 
 ## Sources
+
+Added 1 December (the Anthropic result):
+- Scott Aaronson, "Now It Can Be Told" (30 Nov 2026): https://scottaaronson.blog/?p=10405
+- The Next Web, citing Reuters: Anthropic plans post-quantum encryption announcement (30 Nov 2026): https://thenextweb.com/news/anthropic-post-quantum-encryption-announcement
+- Gizmodo, Hoskinson's and Kobeissi's hashes and Debono's title: https://gizmodo.com/top-cryptographers-form-emergency-group-in-case-ai-breaks-the-internet-2000846932
+- The Block, Kobeissi: result doesn't appear to affect Bitcoin or Ethereum (30 Nov 2026): https://www.theblock.co/news/ecosystems/2026-11-30-cryptographer-says-forthcoming-anthropic-result-does-not-appear-to-affect-bitcoin-or-ethereum-448079
+- FourWeekMBA, hash timings (Hoskinson 01:45 UTC, Debono 12:10 UTC): https://fourweekmba.com/ai-cryptographer-anthropics-result-is-significant-not-rsa/
+- FourWeekMBA, Guardian report that it affects ML-KEM: https://fourweekmba.com/ai-guardian-anthropics-result-affects-ml-kem-needs-quantum/
+- Crypto Times, Hoskinson rejects Buterin's lattice warning (9–10 Oct 2026): https://www.cryptotimes.io/2026/10/10/hoskinson-pushes-back-on-buterins-lattice-cryptography-concerns/
 
 Added 1 December (Google results):
 - Let's Data Science, DeepMind finds faster attacks on legacy RSA-1024 (6 Nov 2026): https://letsdatascience.com/news/google-deepmind-ai-agents-find-faster-attacks-on-legacy-rsa-5d679013
