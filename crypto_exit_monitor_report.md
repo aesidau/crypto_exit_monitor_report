@@ -9,6 +9,7 @@
 - **Result 1: no large exit.** Since mid-May 2026, no signature family shows an exit that stands out against nearly four years of market history.
 - **Result 2: one notable signal, in the destination coins.** QRL, a small coin secured by hash-based signatures, rose about 36% beyond the market between 30 September and 6 October 2026. That was before 7 October, when Ethereum Foundation researcher Justin Drake publicly warned that AI could break the cryptography behind most wallets. QRL had no project news at the time, and it is the only stretch of sustained, news-free buying in the year of data. It is consistent with early positioning by a small group, but it does not prove advance knowledge.
 - **The signal was not QRL's alone.** On 2 October, Abelian, Cellframe and the newly listed Quantus also jumped 11–78% beyond the market, and Quantus had been climbing since 27 September. That points to a sector-wide move. A news search found public explanations for the timing: Vitalik Buterin's 27 September essay putting quantum-safe cryptography on Ethereum's roadmap, OpenAI's widely trailed AI-maths release, and Quantus's own listing run. Early October now looks more like a narrative trade than insider positioning.
+- **Result 3: the November "AI lab broke cryptography" rumours left no exit in the data.** The rumours started on 15 November. Scott Aaronson then wrote that he is "virtually certain" AI labs hold unreleased cryptanalysis results. Neither moved the signature families, and money didn't flow into post-quantum coins. Bitcoin's fall started two weeks before the first rumour, which itself was offered as an explanation for falling prices.
 - **Main limitation.** A small group moving its own assets is mostly invisible in aggregate market data. The monitor can only rule out large, broad exits.
 
 ## 1. The problem
@@ -232,6 +233,40 @@ It is **not** proof, and the public timeline above weakens it further:
 - **Same-day moves suggest a shared trigger:** several coins jumping on the same day fits a public post or sector call as well as quiet insiders.
 - **No confirmed break:** even informed buying would show only that someone took the risk seriously, not that a break exists.
 
+### November 2026: the "AI lab broke cryptography" rumours
+
+This is the scenario the project was built for: public claims that people inside AI labs know of a cryptanalysis breakthrough. Checked on 30 November, with data to 29 November.
+
+**What was said.** Galaxy Digital's head of research, Alex Thorn, traced how the rumour spread on X:
+
+| Date | Claim |
+|---|---|
+| 15 Nov | @stillibr says he heard a frontier AI lab had cracked ECDSA, offered as a reason for falling crypto prices. |
+| 20 Nov | Anthony Leverrier asks whether Anthropic has found an attack on Ring-LWE (lattice cryptography). |
+| 21 Nov | @xenoimpulse relays a friend's report that lab insiders hinted a polynomial-time factoring algorithm was close. |
+| 24 Nov | In a blog comment, Aaronson says he has heard "many, many rumors" that one or two labs have factoring in P. He later strikes the comment. Another X account claims a lab privately proved P=NP, with no named witness. |
+| 25 Nov | Aaronson's post "HOLY SHIT ×4" says he is "virtually certain, from multiple reliable sources" that the labs hold "one or more bombshells" in cryptanalysis. He is much less sure what they are, and he doesn't have the ECDSA information people want. |
+| 27 Nov | Aaronson's post "Every call", a satirical dialogue: his *specific* information is about a coming theoretical cryptanalysis result that "will not lead to imminent danger for any currently deployed cryptosystems". He says the more alarming versions are unverified. |
+| 28 Nov | The Guardian covers the rumours. No lab has announced a break, and neither Anthropic nor OpenAI had commented in the coverage found. |
+
+**What the market data shows** (moves beyond the market; BTC is its raw price change):
+
+| Window | BTC | QRL (hash) | ABEL (lattice) | QTC (lattice) | CELL (lattice) |
+|---|---|---|---|---|---|
+| 1–14 Nov, before the first rumour | −17.5% | −18.0% | −40.6% | −25.9% | −23.4% |
+| 15–19 Nov, ECDSA rumour | −3.0% | −7.5% | +5.8% | −6.1% | −7.6% |
+| 20–24 Nov, Ring-LWE, factoring and P=NP rumours | −3.4% | −4.9% | +4.6% | −18.5% | +1.7% |
+| 25–29 Nov, Aaronson and the Guardian | −0.2% | +3.9% | −0.7% | −17.1% | −6.4% |
+
+QTC has no inflow scores yet (it needs 60 days of market-adjusted data), but its moves are market-adjusted from 10 November.
+
+- **The rumour followed the selloff.** Bitcoin had already fallen from about US$78,000 to US$64,000 before 15 November.
+- **No family exit.** Exit scores for the secp256k1 family and ETH stayed below 2.3 throughout, far below the 5.1 and 6.8 thresholds. Bitcoin's 14-day exchange-deposit score rose to about 1.5 before the first rumour and peaked at 2.9 on 23 November. That's under the 3.0 level that counts as support, and it's normal while prices fall. Withdrawals to self-custody were flat.
+- **No flight to post-quantum coins.** They fell *more* than the market before the rumours and barely reacted afterwards. QRL rose only 3.9% beyond the market after Aaronson's post, against 36% on the day of Drake's October warning. Possible reasons: broad risk-off selling; rumours that included P=NP and lattice attacks, which would leave no safe destination; or the rumours simply weren't believed.
+- **No consistent discount on lattice coins after the Ring-LWE rumour.** QTC fell, but it was already falling after its October listing peak, and Abelian, which is also lattice-based, rose.
+
+**Interpretation.** If any lab insiders acted on non-public results, they did it in amounts too small for this monitor, or through silent routes (cash, stablecoins, private OTC trades). That fits Aaronson's 27 November account: the result he has specific information about is theoretical, which would give insiders no reason to exit. The monitor can rule out a large, broad exit before or during the rumours, and nothing more.
+
 ## 5. Limitations
 
 - **Small actors are mostly invisible.** Crypto trades tens of billions of dollars a day. A few people moving even large personal holdings will not stand out from normal market swings. The calibrated monitor can only rule out large, broad exits.
@@ -255,6 +290,13 @@ It is **not** proof, and the public timeline above weakens it further:
 5. **Deploy canary addresses** for secp256k1, Ed25519 and BLS12-381. Market data can't see small insiders, but canaries detect anyone *using* a break, of any size.
 
 ## Sources
+
+Added 30 November (November rumours):
+- Scott Aaronson, Shtetl-Optimized (posts of 24–27 Nov 2026): https://scottaaronson.blog/ ; "HOLY SHIT ×4": https://scottaaronson.blog/?p=10379
+- The Next Web, Aaronson says AI labs hold cryptography "bombshells": https://thenextweb.com/news/scott-aaronson-ai-labs-cryptography-rsa-rumours
+- Bitcoin World, Thorn's rumour timeline to The Guardian: https://bitcoinworld.co.in/ai-bitcoin-encryption-rumour-timeline/
+- PANews, Galaxy Research traces the rumour chain (30 Nov 2026): https://panews.io/articles/01a22b7f-f35f-76cf-aee7-076c35d06055
+- KuCoin/Odaily, Thorn: Ring-LWE rumour on 20 Nov: https://www.kucoin.com/news/flash/galaxy-research-chief-investigates-ai-breaks-cryptography-rumor-chain
 
 Added 30 November (public timeline):
 - Cointelegraph, Buterin: Hegotá could be Ethereum's last "normal" fork (28 Sep 2026): https://cointelegraph.com/news/vitalik-hegota-ethereum-last-normal-fork
