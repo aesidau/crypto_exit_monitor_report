@@ -8,7 +8,7 @@
 - **Approach.** A free monitor (`cm_monitor.py`) that runs on a laptop. It groups coins by the signature algorithm that secures them, looks for money leaving one group relative to the others, and watches for buying in the few coins that use no elliptic curves at all.
 - **Result 1: no large exit.** Since mid-May 2026, no signature family shows an exit that stands out against nearly four years of market history.
 - **Result 2: one notable signal, in the destination coins.** QRL, a small coin secured by hash-based signatures, rose about 36% beyond the market between 30 September and 6 October 2026. That was before 7 October, when Ethereum Foundation researcher Justin Drake publicly warned that AI could break the cryptography behind most wallets. QRL had no project news at the time, and it is the only stretch of sustained, news-free buying in the year of data. It is consistent with early positioning by a small group, but it does not prove advance knowledge.
-- **The signal was not QRL's alone.** On 2 October, Abelian, Cellframe and the newly listed Quantus also jumped 11–78% beyond the market, and Quantus had been climbing since 27 September. That points to a sector-wide move. A sector-wide move fits either early positioning or a public trigger that hasn't been found yet, so the next step is to search for public discussion between 27 September and 2 October.
+- **The signal was not QRL's alone.** On 2 October, Abelian, Cellframe and the newly listed Quantus also jumped 11–78% beyond the market, and Quantus had been climbing since 27 September. That points to a sector-wide move. A news search found public explanations for the timing: Vitalik Buterin's 27 September essay putting quantum-safe cryptography on Ethereum's roadmap, OpenAI's widely trailed AI-maths release, and Quantus's own listing run. Early October now looks more like a narrative trade than insider positioning.
 - **Main limitation.** A small group moving its own assets is mostly invisible in aggregate market data. The monitor can only rule out large, broad exits.
 
 ## 1. The problem
@@ -193,13 +193,37 @@ To test whether this was one buyer or the whole sector, Quantus (QTC) and Cellfr
 - **Abelian and Cellframe gave their gains back within days, but QRL did not.**
 - **Data caveat:** Cellframe's reported volume fell about tenfold in November, probably because a market dropped out of CoinGecko's data. Its volume scores now sit far below normal, so the monitor will rarely flag Cellframe until its baseline catches up.
 
-Under the test set out in Next steps, a sector-wide move points to early positioning across the sector rather than one buyer. But several coins jumping on the same day also fits a shared public trigger, such as a post, a list of "quantum-safe coins", or Quantus's own listing news, that hasn't been found yet.
+Under the test set out in Next steps, a sector-wide move points to early positioning across the sector rather than one buyer. But several coins jumping on the same day also fits a shared public trigger, such as a post, a list of "quantum-safe coins", or Quantus's own listing news (see the next section).
+
+### What was public before the warning
+
+A search of crypto, AI and quantum news from 8 September to 7 October 2026 (30 November) found no news about QRL or the other destination coins on 1 or 2 October. But the ideas behind Drake's warning were already public, and two events land right at the start of the run-up:
+
+| Date | Public event |
+|---|---|
+| 8 Sep | IonQ estimates a 20,000-qubit machine could break secp256k1 in under 26 days. OpenAI claims a Navier–Stokes solution. |
+| 21–23 Sep | OpenAI says an internal model has resolved more than 100 open problems, and sets up a mathematicians' advisory group to coordinate a large coming release. |
+| 23 Sep | The EU financial regulators' (EBA, ESMA, EIOPA) autumn risk report names quantum attacks on elliptic-curve cryptography as a market threat. |
+| 23–27 Sep | Quant (QNT, unrelated to quantum computing) rises fivefold on banking news. Name confusion with Quantus is possible but unproven. |
+| **27 Sep (Sun)** | **Vitalik Buterin's essay "The cryptographic world computer"**: Hegotá (2027) is likely Ethereum's last "normal" fork, and quantum-safe cryptography comes after. Widely covered on 27–28 Sep. |
+| **27–29 Sep** | **Quantus starts its run** on its only exchange, SafeTrade. Volume goes from about US$51,000 a day to about US$1 million. No project news found. |
+| 30 Sep | Quantus update: NEAR Intents access "coming very soon". |
+| 1 Oct | QRL +14.6% beyond the market. No QRL announcement, and its weekly notes cover only audit progress. |
+| 2 Oct | All destination coins jump. The wider market rose ahead of the US jobs report, but these figures are already adjusted for the market. Quantus appeared on CoinGecko's trending list in early October (exact date not found). |
+| 6 Oct | Quantus trades on NEAR Intents. OpenAI publishes 722 AI-written maths manuscripts (6 pm EDT). |
+| 7 Oct | Drake's "bunker mode" post (14:14 UTC), citing the OpenAI results. Buterin's follow-up post (23:28 UTC) is credited with helping QRL "catch the bid". |
+
+Post times are decoded from X post IDs. The method gives Drake's post as 14:14 UTC, which matches the reported time.
+
+**What this means for the hypothesis.** The run-up happened before the *warning*, but not before the *ideas*. By late September it was public that an AI model was solving long-standing problems and that a large release was coming. EU regulators had just flagged elliptic-curve risk, and Ethereum's co-founder had just put quantum-safe cryptography on Ethereum's roadmap. A reader could have drawn Drake's conclusion on their own before 7 October, and the destination-coin run started the day Buterin's essay appeared. Quantus's run, which led the sector, has ordinary explanations of its own: a thin market on one exchange, a NEAR listing expected soon, possible confusion with QNT, and attention from appearing on CoinGecko's trending list.
+
+**Revised reading:** early October was most likely a narrative trade that started with public news on 27 September and fed on Quantus's momentum. It was probably not quiet insider positioning. Advance knowledge isn't ruled out, especially for QRL's 1 October jump, which still has no specific trigger. But public explanations now account for the timing, so this episode is no longer good evidence for the hypothesis.
 
 ### Interpretation
 
 QRL's normal pattern is to jump on public quantum news and then settle. Early October is the one exception in the data: a week of buying, with no news behind it, that started six days before the most prominent public warning that AI could break elliptic curves. The other destination coins show the same thing. Quantus rose from 27 September, and all of them jumped on 2 October. That matches the hypothesis, and it argues against a single buyer of QRL.
 
-It is **not** proof:
+It is **not** proof, and the public timeline above weakens it further:
 
 - **Hindsight:** the period was examined because a big event followed it, and run-ups before widely discussed news are common.
 - **Short history:** 244 days, all during a year of rising quantum concern.
@@ -225,12 +249,30 @@ It is **not** proof:
 ## 6. Next steps
 
 1. ~~Add Quantus and Cellframe to the destination watch.~~ **Done (30 November).** The move was sector-wide on 2 October, and Quantus led from 27 September (see "Was it only QRL?").
-2. **Check what was said publicly from 27 September to 2 October** about AI, ECDSA, quantum risk or "quantum-safe coins", on X and in crypto news. Include Quantus's own announcements and any posts that named several of these coins together. This is now the deciding test: a shared public trigger would explain the sector-wide move, and finding none would strengthen the early-positioning reading.
+2. ~~Check what was said publicly from 27 September to 2 October.~~ **Done (30 November).** No trigger was found for 1–2 October itself, but Buterin's 27 September essay, OpenAI's pre-announced maths release and Quantus's listing run explain the timing well enough (see "What was public before the warning"). Still open: search X directly for posts on 30 September – 2 October that named several post-quantum coins together. The news search couldn't reach X.
 3. **Run the monitor daily, and recalibrate the destination watch** once its locally cached history passes a year.
 4. **Run a power test:** plant exits of known size into the real data to state the smallest exit the monitor can detect.
 5. **Deploy canary addresses** for secp256k1, Ed25519 and BLS12-381. Market data can't see small insiders, but canaries detect anyone *using* a break, of any size.
 
 ## Sources
+
+Added 30 November (public timeline):
+- Cointelegraph, Buterin: Hegotá could be Ethereum's last "normal" fork (28 Sep 2026): https://cointelegraph.com/news/vitalik-hegota-ethereum-last-normal-fork
+- The Block, Buterin maps Ethereum's path to 2030 (27 Sep 2026): https://theblock.co/news/ecosystems/2026-09-27-its-really-not-just-a-blockchain-anymore-vitalik-buterin-maps-ethereums-path-to-2030-416953
+- The Next Web, OpenAI maths advisory group (23 Sep 2026): https://thenextweb.com/news/openai-maths-advisory-group-100-open-problems
+- Wikipedia, OpenAI bulk release of mathematical papers: https://en.wikipedia.org/wiki/OpenAI_bulk_release_of_mathematical_papers
+- IonQ, blueprint for breaking 256-bit elliptic-curve signatures (8 Sep 2026): https://www.ionq.com/news/ionq-publishes-worlds-first-fully-compiled-end-to-end-blueprint-for-breaking-256-bit-elliptic-curve-signatures
+- Startup Fortune, EU regulators' quantum warning (24 Sep 2026): https://startupfortune.com/eu-regulators-warn-quantum-computers-could-already-be-cracking-bitcoin/
+- The Crypto Desk, Monday 28 September 2026 (QNT rally): https://thecryptodesk.substack.com/p/the-crypto-desk-monday-28-september
+- Asymmetric Jump, "Quantus Ran 140% on One Exchange": https://asymmetricjump.substack.com/p/quantus-ran-140-on-one-exchange
+- Phemex, Quantus (QTC) rise of 462% in five days: https://phemex.com/academy/what-is-quantus-qtc-post-quantum-coin
+- Phemex, QRL early-October rise and Quantus trending: https://phemex.com/academy/what-is-qrl-crypto
+- Castle Labs, "The Post-Quantum Trade": https://research.castlelabs.io/p/citrini-portfolio-ambire-wallet-on
+- Yahoo Finance, crypto prices on 2 October 2026: https://finance.yahoo.com/personal-finance/investing/article/bitcoin-and-ethereum-prices-today-friday-october-2-2026-crypto-prices-surging-ahead-of-september-jobs-report-112959413.html
+- Interesting Engineering / Let's Data Science, OpenAI's 722 manuscripts (6 Oct 2026): https://letsdatascience.com/news/openai-publishes-722-ai-mathematics-manuscripts-1dca1406
+- Crypto Briefing, Drake post time (7 Oct 2026, 14:14 UTC): https://cryptobriefing.com/justin-drake-bunker-mode-ai-ecdsa/
+
+Original sources:
 
 - Anthropic, "Discovering cryptographic weaknesses with Claude" (28 July 2026): https://www.anthropic.com/research/discovering-cryptographic-weaknesses
 - Physics World, new findings shortening the road to cryptographically relevant quantum computers: https://physicsworld.com/a/new-findings-shorten-the-road-to-cryptographically-relevant-quantum-computers/
