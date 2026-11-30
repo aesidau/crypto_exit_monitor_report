@@ -241,7 +241,10 @@ This is the scenario the project was built for: public claims that people inside
 
 | Date | Claim |
 |---|---|
+| 14 Nov, 21:07 EST (15 Nov, 02:07 UTC) | The repository for the **Lattice Frontier Workshop** website (github.com/zkpstandard/latticefrontier, published at latticefrontier.org) is created. It's an invitation-only MIT CSAIL workshop on 16–17 Nov, co-organized by ZKProof.org. |
 | 15 Nov | @stillibr says he heard a frontier AI lab had cracked ECDSA, offered as a reason for falling crypto prices. |
+| 16 Nov, 15:20 UTC | During the workshop's first morning, organizer Giacomo Fenzi changes the Day 2 noon panel from "To be announced" to **"Understanding the Anthropic results"** in the public repository. Day 1 had already included a panel on "Public Perception and Responsible (Non)Disclosure" with two NIST post-quantum specialists (Ray Perlner, Yi-Kai Liu). |
+| 17 Nov, 12:00 EST | The "Understanding the Anthropic results" panel takes place. |
 | 20 Nov | Anthony Leverrier asks whether Anthropic has found an attack on Ring-LWE (lattice cryptography). |
 | 21 Nov | @xenoimpulse relays a friend's report that lab insiders hinted a polynomial-time factoring algorithm was close. |
 | 24 Nov | In a blog comment, Aaronson says he has heard "many, many rumors" that one or two labs have factoring in P. He later strikes the comment. Another X account claims a lab privately proved P=NP, with no named witness. |
@@ -250,6 +253,8 @@ This is the scenario the project was built for: public claims that people inside
 | 28 Nov | The Guardian covers the rumours. No lab has announced a break, and neither Anthropic nor OpenAI had commented in the coverage found. Coinbase says it sees no "immediate and practical threat" to the cryptography modern systems rely on. |
 | 28–29 Nov | **The Cryptography Incident Review Group (CIRG)** appears at cirg.org: 21 cryptographers, serving in a personal capacity, who "advise on how to disclose a break, communicate with those affected, and plan for cryptographic resilience". Its only statement is listed as "forthcoming". |
 | 29 Nov, 08:29 UTC | Anthropic engineer Steve Weis posts the CIRG link with no comment, and the post goes viral. At 16:25 UTC he clarifies that CIRG is independent of Anthropic and that his post wasn't an announcement. (Times decoded from the X post IDs.) |
+| 29 Nov, 15:33 UTC | Fenzi renames the workshop panel from "Understanding the Anthropic results" to "Discussion" (commit fc671dd). That's seven hours after Weis's post and four hours before Curran's. |
+| 29 Nov, 19:49 UTC | AI commentator Andrew Curran posts that Anthropic presented a theoretical cryptanalysis result at the workshop, and points out the overlap with CIRG (about 1.7 million views). |
 
 **What the market data shows** (moves beyond the market; BTC is its raw price change):
 
@@ -267,7 +272,19 @@ QTC has no inflow scores yet (it needs 60 days of market-adjusted data), but its
 - **No flight to post-quantum coins.** They fell *more* than the market before the rumours and barely reacted afterwards. QRL rose only 3.9% beyond the market after Aaronson's post, against 36% on the day of Drake's October warning. Possible reasons: broad risk-off selling; rumours that included P=NP and lattice attacks, which would leave no safe destination; or the rumours simply weren't believed.
 - **No consistent discount on lattice coins after the Ring-LWE rumour.** QTC fell, but it was already falling after its October listing peak, and Abelian, which is also lattice-based, rose.
 
-**About CIRG.** The group says nothing about what prompted it, and it names no incident. Its membership leans heavily toward lattice cryptography: Lyubashevsky (a co-designer of ML-DSA/Dilithium), Peikert, Micciancio, Vaikuntanathan, Nguyen, Stephens-Davidowitz and Aggarwal, plus Jain and Lin, who build on lattice assumptions. It also includes factoring and RSA experts (Heninger, May, Tromer), proof-system researchers (Chiesa, Fenzi, Thaler), and Boneh, Green, Kalai, Tessaro, Rouach and Ryan Williams. One reading, and only an inference: a body set up to manage a disclosure, staffed largely by lattice experts, fits Aaronson's "theoretical cryptanalysis result" being about lattice problems (compare the 20 November Ring-LWE rumour). If that's right, it would matter to this project more than an ECDSA break would. Three of the five destination coins (ABEL, QTC, CELL) depend on lattice problems, and so does the post-quantum migration many chains are planning. A ready-made group for handling a disclosure also suggests the announcement isn't far off.
+**The Lattice Frontier Workshop.** The programme, checked in the public repository on 30 November:
+- **Day 1, lattice and AI cryptanalysis:** "Probing Lattices with AI Models" (Peikert), "How to Measure Progress in Lattice Cryptanalysis" (May), "Lattice Hardness Estimators" (Nguyen), and "Automated Cryptanalysis of Digital Signatures" (Thakurta, Google DeepMind).
+- **Day 1, disclosure:** a panel on "Public Perception and Responsible (Non)Disclosure", with two NIST post-quantum specialists.
+- **Day 2:** "A Selection of Lattice Targets" (Fenzi), "Quantum Algorithms for Lattices" (Boneh), "AI for Code-Based Cryptanalysis" (Jain), the renamed panel, and "Cryptography via Publicly Available Models" (Vaikuntanathan).
+- **Overlap with CIRG:** all 14 academic organizers, hosts and speakers are CIRG members. The three speakers who aren't are from Google DeepMind and NIST.
+
+So CIRG is, in effect, the workshop's academic participants. Vaikuntanathan has reportedly called some of the rumours "blown up" and others "flat out wrong", while telling organisations to "have Plan B and Plan C ready before Plan A breaks". The place and date of those remarks weren't found.
+
+**What this means for the hypothesis.** This is the situation the project set out to detect: a defined group, with non-public information about a cryptanalysis result from an AI lab. It includes the workshop participants, NIST staff, and presumably the lab's own researchers. The group learned of the result by 17 November, three days before the first lattice-specific rumour (20 November) and 12 days before the public link to Anthropic. The panel title itself sat on a public website from 16 November, but nobody seems to have noticed it until 29 November.
+
+The evidence points to **lattice** cryptography, not elliptic curves. If so, the type-2 exit this monitor looks for (leaving secp256k1 or Ed25519) isn't the relevant trade. The relevant test is whether the lattice destinations (ABEL, QTC, CELL) were sold relative to hash-based QRL after 16 November. They weren't. From 15 to 19 November, ABEL rose 5.8% beyond the market, while QTC (−6.1%), CELL (−7.6%) and QRL (−7.5%) fell about equally. And neither signature family showed any exit. This is consistent with Aaronson's description of a theoretical result with no immediate danger to deployed systems. Given what the participants heard, they had no reason to sell anything.
+
+**About CIRG.** The group says nothing about what prompted it, and it names no incident. Its membership leans heavily toward lattice cryptography: Lyubashevsky (a co-designer of ML-DSA/Dilithium), Peikert, Micciancio, Vaikuntanathan, Nguyen, Stephens-Davidowitz and Aggarwal, plus Jain and Lin, who build on lattice assumptions. It also includes factoring and RSA experts (Heninger, May, Tromer), proof-system researchers (Chiesa, Fenzi, Thaler), and Boneh, Green, Kalai, Tessaro, Rouach and Ryan Williams. A body set up to manage a disclosure, staffed largely by lattice experts, fits Aaronson's "theoretical cryptanalysis result" being about lattice problems. The workshop programme above now supports this reading, though nothing has been announced. If that's right, it would matter to this project more than an ECDSA break would. Three of the five destination coins (ABEL, QTC, CELL) depend on lattice problems, and so does the post-quantum migration many chains are planning. A ready-made group for handling a disclosure also suggests the announcement isn't far off.
 
 **Monitor implication.** When CIRG's first statement is published, add its date to `events.csv`. Then check whether the lattice coins lagged QRL in the days before. With prices for both hash-based and lattice-based coins, the destination watch can tell a lattice break from an elliptic-curve break.
 
@@ -298,6 +315,9 @@ QTC has no inflow scores yet (it needs 60 days of market-adjusted data), but its
 ## Sources
 
 Added 30 November (November rumours):
+- Lattice Frontier Workshop programme and commit history: https://github.com/zkpstandard/latticefrontier (site: latticefrontier.org)
+- Cellcog, record of the workshop commit and Curran's post: https://cellcog.ai/blog/anthropic-cryptography-rumor/
+- Hugging News, Vaikuntanathan's remarks: https://huggingnews.com/ai/private-mit-workshop-links-anthropic-cryptanalysis-claims-to-new-encrypt-a616eab8
 - Cryptography Incident Review Group: https://cirg.org/
 - CoinDesk, cryptographers form review group (29 Nov 2026): https://www.coindesk.com/tech/2026/11/29/top-cryptographers-form-review-group-as-rumors-swirl-over-ai-breakthroughs-in-encryption
 - ZeroHedge, Steve Weis's post and clarification: https://www.zerohedge.com/ai/cryptographys-biggest-names-assemble-code-break-response-team-cryptic-anthropic-post-sparks
