@@ -60,19 +60,24 @@ TOPICS = {
            r"|\bq-?day\b|\bbip[- ]?360\b|\bp2qrh\b"
            r"|quantum.{0,40}\b(bitcoin|btc|ethereum|eth|crypto|wallets?)\b"
            r"|\b(bitcoin|btc|ethereum)\b.{0,40}\bquantum",
-    "rsa": r"\brsa\b|\brsa-?\d{3,4}\b|\bfactor(ed|ing|ised|ized|isation|ization)\b|integer factori",
+    # bare "RSA" also means South Africa in sports listings, so it needs a number or crypto context
+    "rsa": r"\brsa[- ]?\d{3,4}\b|\brsa (encryption|keys?|cryptosystem|challenge|signatures?|algorithm)\b"
+           r"|\bfactor(ed|ing|ised|ized|isation|ization)\b|integer factori",
     "lattice_pq": r"lattice|post[- ]quantum|\bpqc\b|\bml-?kem\b|\bml-?dsa\b|\bkyber\b|\bdilithium\b"
                   r"|\bsphincs\b|\blwe\b|quantum[- ](resistant|resistance|safe|proof)|\bqrl\b",
     "quantum_hw": r"quantum comput|\bqubits?\b|\bshor'?s?\b"
                   r"|\bquantum (break|breaks|broke|attack|attacks|advantage|supremacy)\b",
-    "crypto_general": r"encrypt|cryptograph|cryptanaly|cryptosystem|\bsha-?256\b|\bsha-?3\b|\baes\b"
+    # "AES" alone is also a company ticker; "Encrypted" is a gaming team name
+    "crypto_general": r"\bencrypt(ion|ions)?\b|\bdecrypt|cryptograph|cryptanaly|cryptosystem|\bsha-?256\b|\bsha-?3\b"
+                      r"|\baes[- ]?(128|192|256)\b|\baes (encryption|cipher|keys?)\b"
                       r"|hash function|\bcirg\b|code[- ]?break"
                       r"|\b(crack|cracks|cracked|cracking|break|breaks|broke|broken)\b.{0,30}\b(encryption|cryptography|keys?)\b",
     "ai_math": r"\bp ?(vs\.?|versus|=|!=|≠) ?np\b|millennium prize|riemann|navier|yang[- ]mills"
                r"|hodge conjecture|swinnerton|erd(o|ő|ö)s",
 }
 TOPIC_RE = {k: re.compile(v, re.I) for k, v in TOPICS.items()}
-EXCLUDE_RE = re.compile(r"\bup or down\b", re.I)   # Polymarket's 5-minute crypto price series
+# Polymarket's 5-minute crypto price series; "what will X say" mention markets; company earnings
+EXCLUDE_RE = re.compile(r"\bup or down\b|\bsay\b.{0,40}\b(during|at|in|on)\b|\bmention|\bearnings\b", re.I)
 
 SEARCH_TERMS = [
     "quantum", "satoshi", "RSA", "ECDSA", "elliptic curve", "private key", "encryption",
@@ -146,13 +151,24 @@ def prob(x):
     return "?" if x is None else f"{100 * x:.1f}%"
 
 
+HEADERS = [
+    {"User-Agent": "pm_discover/1.1", "Accept": "application/json"},
+    # some endpoints answer 406 to the first set; fall back to plain browser-style headers
+    {"User-Agent": "Mozilla/5.0 (compatible; pm_discover/1.1)", "Accept": "*/*"},
+]
+
+
 def get_json(url, tries=3):
-    req = urllib.request.Request(url, headers={"User-Agent": "pm_discover/1.0", "Accept": "application/json"})
-    for k in range(tries):
+    h = 0
+    for k in range(tries + 1):
+        req = urllib.request.Request(url, headers=HEADERS[h])
         try:
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with urllib.request.urlopen(req, timeout=60) as r:
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
+            if e.code == 406 and h + 1 < len(HEADERS):
+                h += 1
+                continue
             if e.code in (429, 500, 502, 503, 504) and k + 1 < tries:
                 time.sleep(2 * (k + 1))
                 continue
@@ -205,7 +221,8 @@ def pm_records(event, now):
             "closed": bool(m.get("closed") or event.get("closed")),
             "outcome": str(outcomes[0]) if outcomes else "Yes",
             "price": price,
-            "volume": num(m.get("volumeNum")) if m.get("volumeNum") is not None else num(m.get("volume")),
+            "volume": next((num(m.get(f)) for f in ("volumeNum", "volume", "volumeClob")
+                            if num(m.get(f)) is not None), None),
             "volume_24h": num(m.get("volume24hr")),
             "change_1d": num(m.get("oneDayPriceChange")),
             "url": f"https://polymarket.com/event/{slug}" if slug else "",
@@ -238,8 +255,8 @@ def fetch_polymarket(backfill, max_pages, log):
                     break
                 time.sleep(0.2)
     for tag in GAMMA_TAGS:
-        for offset in (0, 100):
-            params = {"tag_slug": tag, "order": "createdAt", "ascending": "false", "limit": 100, "offset": offset}
+        for offset in (0, 50, 100, 150):
+            params = {"tag_slug": tag, "order": "createdAt", "ascending": "false", "limit": 50, "offset": offset}
             try:
                 d = get_json(f"{GAMMA}/events?" + urllib.parse.urlencode(params))
             except Exception as ex:
@@ -352,6 +369,17 @@ def merge(cat, records, now):
             r["created"] = old["created"]
         cat[r["key"]] = {k: r.get(k) for k in FIELDS}
     return cat
+
+
+def retag(cat):
+    """Apply the current topic patterns to cached markets, so pattern fixes reach old entries."""
+    out = {}
+    for k, r in cat.items():
+        tops = topics_of((r.get("event_title") or "") + " | " + (r.get("question") or ""))
+        if tops:
+            r["topics"] = ";".join(tops)
+            out[k] = r
+    return out
 
 
 def write_snapshots(d, records, day):
@@ -578,6 +606,11 @@ def main():
         write_snapshots(a.data, recs, now.date().isoformat())
     elif not cat:
         sys.exit(f"No cache in {a.data}/ yet: run once without --offline.")
+    n = len(cat)
+    cat = retag(cat)
+    if len(cat) < n:
+        log(f"  {n - len(cat)} cached markets no longer match the topics and were dropped")
+        save_catalogue(a.data, cat)
 
     if a.now:  # looking back: ignore markets created later
         cat = {k: v for k, v in cat.items() if (parse_ts(v.get("created")) or now) <= now}

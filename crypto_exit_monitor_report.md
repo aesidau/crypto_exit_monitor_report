@@ -11,7 +11,7 @@
 - **The signal was not QRL's alone.** On 2 October, Abelian, Cellframe and the newly listed Quantus also jumped 11–78% beyond the market, and Quantus had been climbing since 27 September. That points to a sector-wide move. A news search found public explanations for the timing: Vitalik Buterin's 27 September essay putting quantum-safe cryptography on Ethereum's roadmap, OpenAI's widely trailed AI-maths release, and Quantus's own listing run. Early October now looks more like a narrative trade than insider positioning.
 - **Result 3: the November "AI lab broke cryptography" rumours left no exit in the data.** The rumours started on 15 November. Scott Aaronson then wrote that he is "virtually certain" AI labs hold unreleased cryptanalysis results. Neither moved the signature families, and money didn't flow into post-quantum coins. Bitcoin's fall started two weeks before the first rumour, which itself was offered as an explanation for falling prices.
 - **Result 4: the result is a quantum attack on structured lattices, not elliptic curves (published 30 November).** Anthropic's lead paper, "Galactic quasi-polynomial quantum algorithms for integral and module lattices", gives a quasi-polynomial *quantum* algorithm for module lattices over power-of-two cyclotomic rings, the structure behind ML-KEM and ML-DSA. It is impractical at deployed parameters and doesn't touch the elliptic curves securing Bitcoin and Ethereum. Before the news broke, the market showed no sign that anyone had acted on it. Once the title leaked, the market bought hash-based QRL (+34.7% beyond the market on 30 November) but didn't sell the lattice coins or the signature families.
-- **Prediction markets: nothing to bet on.** Before 30 November, no Polymarket or Kalshi contract paid out on a theoretical quantum attack on lattices, so insiders had nothing to trade there. The closest market (RSA-2048 factored) was created 1.5 hours after the first title hash. The liquid "Will Satoshi move any Bitcoin in 2026?" market (US$6.3M traded), which would pay out first under an elliptic-curve break, drifted down through the rumours. A new tool, `pm_discover.py`, now logs new markets on these topics as an early rumour signal.
+- **Prediction markets: nothing to bet on, and new markets followed the rumours.** No Polymarket or Kalshi contract paid out on a theoretical quantum attack on lattices, so insiders had nothing to trade there. A new tool, `pm_discover.py`, logs new markets on these topics. Its first full run found that new markets on factoring, RSA and P vs NP were created within hours to a day of each public rumour, never before one. No market was ever created on lattices, the subject of the actual result. The liquid Satoshi-coins markets (US$6.3M and US$1.5M traded), which would pay out first under an elliptic-curve break, drifted down through the rumours.
 - **Main limitation.** A small group moving its own assets is mostly invisible in aggregate market data. The monitor can only rule out large, broad exits.
 
 ## 1. The problem
@@ -325,16 +325,17 @@ The evidence points to **lattice** cryptography, not elliptic curves. If so, the
 
 **The idea.** People who know of a coming cryptanalysis result could bet on it on Polymarket or Kalshi. Those markets are tiny, so a single informed trader would stand out far more than in crypto prices. Checked on 1 December, from the platforms' free public APIs.
 
-**The catch: insiders need a contract that pays out on their secret.** Before 30 November, the cryptography markets were:
+**The catch: insiders need a contract that pays out on their secret.** Before 30 November, the main cryptography markets were:
 
 | Market | Pays out if | Size | Pays out on Anthropic's result? |
 |---|---|---|---|
 | Polymarket, "Quantum breaks Bitcoin by…" (2026 and 2027) | A quantum computer derives the key of an exposed Bitcoin address, proven on-chain | about US$4,700 traded; the 2026 contract shows no price points after 6 Oct | No |
 | Kalshi, "first useful quantum computer" (KXQUANTUM) | A quantum computer breaks RSA-2048 with Shor's algorithm, or simulates certain enzymes | about 21,000 contracts traded on the before-2027 contract | No |
-| Polymarket, "Will Satoshi move any Bitcoin in 2026?" | Any wallet Arkham labels as Satoshi's sends coins | about US$6.3M traded | No (but it is the market an elliptic-curve break would hit first) |
-| Polymarket, "Will RSA-2048 be factored by…?" | RSA-2048 is factored | about US$840 traded | No. **Created 30 Nov, 03:22 UTC**, after the leak began |
+| Polymarket, "Will Satoshi move any Bitcoin in 2026?"; Kalshi, "…by 2027?" | Any wallet Arkham labels as Satoshi's sends coins | about US$6.3M and US$1.5M traded | No (but it is the market an elliptic-curve break would hit first) |
+| Kalshi, "polynomial-time classical factoring algorithm" and "RSA-1024 factored" (created 22 Nov, 03:04 UTC); "RSA-2048 factored" (26 Nov, 02:52 UTC) | A classical factoring breakthrough, or the RSA challenge numbers are factored | a few hundred to about US$14,000 per contract by 1 Dec | No |
+| Polymarket, "Will RSA-2048 be factored by…?" | RSA-2048 is factored | about US$840 by the evening of 30 Nov; about US$400,000 across four contracts by 11:27 UTC on 1 Dec | No. **Created 30 Nov, 03:22 UTC**, after the leak began |
 
-A theoretical quantum attack on lattices pays out on none of them. So for this result, prediction markets had nothing for an insider to trade. The only market close to the topic was opened 1.5 hours after Hoskinson's title hash (01:45 UTC). Markets get created in response to rumours, so the relevant contract tends to appear only after the secret has started to leak.
+A theoretical quantum attack on lattices pays out on none of them. So for this result, prediction markets had nothing for an insider to trade. The factoring and RSA markets were bets on the louder, wrong rumours, and Polymarket's RSA-2048 market opened 1.5 hours after Hoskinson's title hash (01:45 UTC). Markets get created in response to rumours, so the relevant contract tends to appear only after the secret has started to leak.
 
 **What the prices showed anyway** (Polymarket price history, UTC):
 
@@ -346,6 +347,24 @@ A theoretical quantum attack on lattices pays out on none of them. So for this r
   - Unexplained: the Anthropic market rose from 8.5% on 26 October to 21.5% on 30 October, then fell back. No cause found yet.
 - **"AI solves P versus NP in 2026":** about 4.5–5.5% until 23 November, then 11.9% at 00:00 on 24 November and 14.7% on 26 November. That is around the 24–25 November "factoring in P" and "P=NP" rumours and Aaronson's posts, but the order hasn't been checked against post times.
 - **Kalshi KXQUANTUM before 2027:** a handful of trades of about US$100 each in November, with nothing unusual.
+
+**Market creation against the rumour timeline.** First full run of `pm_discover.py` (with `--backfill`), 1 December, 11:27 UTC. Creation times of new events on these topics, from 15 November:
+
+| Public rumour or event (UTC) | New markets that followed (UTC) |
+|---|---|
+| 15 Nov: "a lab cracked ECDSA" (@stillibr) | None. No elliptic-curve market has been created since June. |
+| 16–17 Nov: Lattice Frontier Workshop (closed) | None on cryptography. Kalshi opened "Will Google announce a Millennium Prize solution?" at 01:02 on 17 Nov, after the workshop's first day, probably extending its existing OpenAI and Anthropic series. |
+| 20 Nov: Alpöge's Riemann hypothesis claim | Polymarket, "Alpöge's Lean proof independently verified in 2026?" (19:57, 20 Nov) |
+| 20 Nov: Leverrier asks about an attack on Ring-LWE | None. **No lattice market has been created at any point**, even after the 30 Nov publication. |
+| 21 Nov: insiders hint that polynomial-time factoring is close (@xenoimpulse) | Kalshi, "polynomial-time classical factoring algorithm" and "RSA-1024 factored" (03:04, 22 Nov) |
+| 24 Nov: Aaronson's "factoring in P" comment; P=NP claim | Kalshi, "AI lab solves another Millennium Prize Problem" and "which Millennium Prize Problem next" (17:27–17:29, 24 Nov); "Alpöge retracts" (05:30, 25 Nov); "RSA-2048 factored" (02:52, 26 Nov); "how will P vs NP be resolved" (06:39, 26 Nov) |
+| 30 Nov: title hashes (01:45), title reveal (12:10), Reuters | Polymarket, "RSA-2048 factored" (03:22); "RSA-1024 factored" (16:50); P vs NP and Millennium Prize series (20:43–20:53); "CIRG announces RSA-2048 factored" and "CIRG publishes a statement" (20:56–20:57) |
+| 30 Nov, 23:01: Anthropic publishes | Polymarket, "polynomial-time classical factoring algorithm" (01:18, 1 Dec) |
+
+- **Every new market followed a public rumour,** usually within hours to a day. None came before the rumour it bet on.
+- **Market creators bet on the loud rumours** (factoring, RSA, P vs NP), which turned out to be wrong. Nobody opened a market on lattices, which the result was actually about. New markets measure what the public believes, not what insiders know.
+- **The tool flags these as bursts:** maths markets in the weeks of 23 and 30 November, and RSA markets in the week of 30 November. Each topic had a median of zero new events a week over the previous 26 weeks.
+- **After the publication, the money went to the losing side of the rumours.** By 11:27 UTC on 1 December, Polymarket's four RSA-2048 contracts had traded about US$400,000, nearly all in the previous 24 hours. Yes for "factored by 31 Dec 2026" stood at 1.9%. Kalshi's factoring and RSA contracts fell 12–39 points in a day. The Kalshi Satoshi market traded US$56,800 in 24 hours, against about US$3,600 on a usual day, while its Yes price fell a point to 2.0%. That is consistent with traders unwinding bets that elliptic curves or RSA had been broken.
 
 So far this matches the coin data: no sign that anyone acted before the news.
 
@@ -369,7 +388,7 @@ python3 pm_discover.py --events events.csv              # daily
 python3 pm_discover.py --offline --now 2026-11-30       # new markets and bursts as of a past day
 ```
 
-It writes `pm_report.txt` and `pm_markets.csv`, and caches `pm_data/`. It was tested on mocked API responses with planted new markets and spikes, but not yet against the live APIs, which the sandboxes used here couldn't reach.
+It writes `pm_report.txt` and `pm_markets.csv`, and caches `pm_data/`. It was tested on mocked API responses with planted new markets and spikes, then run live on 1 December (results above). That run found 170 markets, 17 of which were false matches, such as sports listings that use "RSA" for South Africa, a company called AES, and earnings-call "mention" markets. The topic patterns were tightened and now drop these. The same run's Polymarket tag listings failed with HTTP 406, so it missed at least one market (Polymarket's "polynomial-time classical factoring algorithm", created 1 Dec). The script now retries those requests with different headers.
 
 ## 5. Limitations
 
