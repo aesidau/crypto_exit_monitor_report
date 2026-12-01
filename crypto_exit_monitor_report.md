@@ -11,6 +11,7 @@
 - **The signal was not QRL's alone.** On 2 October, Abelian, Cellframe and the newly listed Quantus also jumped 11–78% beyond the market, and Quantus had been climbing since 27 September. That points to a sector-wide move. A news search found public explanations for the timing: Vitalik Buterin's 27 September essay putting quantum-safe cryptography on Ethereum's roadmap, OpenAI's widely trailed AI-maths release, and Quantus's own listing run. Early October now looks more like a narrative trade than insider positioning.
 - **Result 3: the November "AI lab broke cryptography" rumours left no exit in the data.** The rumours started on 15 November. Scott Aaronson then wrote that he is "virtually certain" AI labs hold unreleased cryptanalysis results. Neither moved the signature families, and money didn't flow into post-quantum coins. Bitcoin's fall started two weeks before the first rumour, which itself was offered as an explanation for falling prices.
 - **Result 4: the result is a quantum attack on structured lattices, not elliptic curves (published 30 November).** Anthropic's lead paper, "Galactic quasi-polynomial quantum algorithms for integral and module lattices", gives a quasi-polynomial *quantum* algorithm for module lattices over power-of-two cyclotomic rings, the structure behind ML-KEM and ML-DSA. It is impractical at deployed parameters and doesn't touch the elliptic curves securing Bitcoin and Ethereum. Before the news broke, the market showed no sign that anyone had acted on it. Once the title leaked, the market bought hash-based QRL (+34.7% beyond the market on 30 November) but didn't sell the lattice coins or the signature families.
+- **Prediction markets: nothing to bet on.** Before 30 November, no Polymarket or Kalshi contract paid out on a theoretical quantum attack on lattices, so insiders had nothing to trade there. The closest market (RSA-2048 factored) was created 1.5 hours after the first title hash. The liquid "Will Satoshi move any Bitcoin in 2026?" market (US$6.3M traded), which would pay out first under an elliptic-curve break, drifted down through the rumours. A new tool, `pm_discover.py`, now logs new markets on these topics as an early rumour signal.
 - **Main limitation.** A small group moving its own assets is mostly invisible in aggregate market data. The monitor can only rule out large, broad exits.
 
 ## 1. The problem
@@ -56,6 +57,7 @@ This project focuses on **type 2**, because it forces an exit that markets can r
 | "Canary" bounty addresses with deliberately exposed keys, one set per algorithm | Anyone actually *using* a break | Complementary rather than competing. It detects use of the capability, not quiet knowledge of it. |
 | **Market-level type 2 monitor** (chosen) | Money leaving one algorithm family | Free and broad. Its weakness is sensitivity (see Limitations). |
 | **Destination watch** (added) | Buying in coins that use no elliptic curves | Tiny markets make small flows visible. |
+| **Prediction markets** (added, `pm_discover.py`) | New Polymarket and Kalshi markets on cryptography-breaking topics, and attention spikes in existing ones | Insiders can only profit where a contract pays out on their secret, and few do (see "Prediction markets"). New markets are still a cheap rumour signal. |
 
 ## 3. The tool: `cm_monitor.py`
 
@@ -319,6 +321,56 @@ The evidence points to **lattice** cryptography, not elliptic curves. If so, the
 
 **Interpretation.** If any lab insiders acted on non-public results, they did it in amounts too small for this monitor, or through silent routes (cash, stablecoins, private OTC trades). That fits Aaronson's 27 November account: the result he has specific information about is theoretical, which would give insiders no reason to exit. The monitor can rule out a large, broad exit before or during the rumours, and nothing more.
 
+### Prediction markets
+
+**The idea.** People who know of a coming cryptanalysis result could bet on it on Polymarket or Kalshi. Those markets are tiny, so a single informed trader would stand out far more than in crypto prices. Checked on 1 December, from the platforms' free public APIs.
+
+**The catch: insiders need a contract that pays out on their secret.** Before 30 November, the cryptography markets were:
+
+| Market | Pays out if | Size | Pays out on Anthropic's result? |
+|---|---|---|---|
+| Polymarket, "Quantum breaks Bitcoin by…" (2026 and 2027) | A quantum computer derives the key of an exposed Bitcoin address, proven on-chain | about US$4,700 traded; the 2026 contract shows no price points after 6 Oct | No |
+| Kalshi, "first useful quantum computer" (KXQUANTUM) | A quantum computer breaks RSA-2048 with Shor's algorithm, or simulates certain enzymes | about 21,000 contracts traded on the before-2027 contract | No |
+| Polymarket, "Will Satoshi move any Bitcoin in 2026?" | Any wallet Arkham labels as Satoshi's sends coins | about US$6.3M traded | No (but it is the market an elliptic-curve break would hit first) |
+| Polymarket, "Will RSA-2048 be factored by…?" | RSA-2048 is factored | about US$840 traded | No. **Created 30 Nov, 03:22 UTC**, after the leak began |
+
+A theoretical quantum attack on lattices pays out on none of them. So for this result, prediction markets had nothing for an insider to trade. The only market close to the topic was opened 1.5 hours after Hoskinson's title hash (01:45 UTC). Markets get created in response to rumours, so the relevant contract tends to appear only after the secret has started to leak.
+
+**What the prices showed anyway** (Polymarket price history, UTC):
+
+- **RSA-2048 by 31 Dec 2026 (hourly, 30 Nov).** Yes opened at 3.6%, rose to 14.4% at 06:00 and fell to 4.1% by 09:00. That was three hours before Debono published the title (12:10). It ended at 1.6% at 21:00, after Reuters. The drop before the title was public is the only pattern here that looks like informed selling, though Kobeissi's "not RSA" post may explain it (its time wasn't checked). With about US$600 traded, one person could account for the whole move.
+- **"Will Satoshi move any Bitcoin in 2026?" (daily).** Yes was 3.0–3.3% from late September through October, including 3.15% on 7 October, the day of Drake's warning. It drifted from 2.8% on 1 November to 2.0–2.4% through the rumours, and was 1.65% on 1 December. Its high for the year was 11.85% on 6 February, the day after the crash. Traders priced no rising chance that Satoshi's exposed-key coins would move.
+- **A second Anthropic secret: the Riemann hypothesis proof.** Anthropic mathematician Levent Alpöge announced a Lean-checked, Claude-assisted proof on 20 November. People inside Anthropic presumably knew of it beforehand. At 12-hourly resolution there was no drift beforehand:
+  - "Anthropic announces a Millennium Prize solution by Dec 31": 8.5–9.0% from 10 to 17 November, 6.3–7.6% from 18 to 20 November, then 77.3% at 00:00 on 21 November. A single 2.6% print at 12:00 on 17 November is probably a thin order book.
+  - "AI solves the Riemann Hypothesis in 2026": 6.5% from 14 November to 12:00 on 20 November, then 77% at 00:00 on 21 November.
+  - Unexplained: the Anthropic market rose from 8.5% on 26 October to 21.5% on 30 October, then fell back. No cause found yet.
+- **"AI solves P versus NP in 2026":** about 4.5–5.5% until 23 November, then 11.9% at 00:00 on 24 November and 14.7% on 26 November. That is around the 24–25 November "factoring in P" and "P=NP" rumours and Aaronson's posts, but the order hasn't been checked against post times.
+- **Kalshi KXQUANTUM before 2027:** a handful of trades of about US$100 each in November, with nothing unusual.
+
+So far this matches the coin data: no sign that anyone acted before the news.
+
+**Why prediction markets are a weak insider detector:**
+- **Missing contracts.** An insider can only bet if a market pays out on their secret. Few do, and new ones arrive with the rumour.
+- **Tiny stakes, high risk.** The cryptography markets hold hundreds to a few thousand dollars. Both platforms run insider-trading surveillance, so a lab employee would risk a lot to win a little.
+- **Bigger money goes elsewhere.** Anthropic has been listed since November (ANT). Trading on its research news would be a securities matter, outside this project.
+- **Wallet-level tracking is excluded.** Published insider detection on Polymarket follows individual wallets (fresh accounts, funding sources). This project uses aggregate data only.
+
+**What is still useful: new markets as a rumour signal.** Opening a market on a niche topic such as "RSA-2048 factored" shows that a rumour is spreading, even if the market never trades. `pm_discover.py` turns this into a daily check:
+1. **New markets.** It searches Polymarket and lists open Kalshi events for six topics: elliptic curves (including Satoshi's coins), RSA and factoring, lattices and post-quantum cryptography, quantum computers, cryptography in general, and AI-proved maths. It logs each matching market with its creation time and the nearest event in `events.csv`.
+2. **Bursts.** For each topic, it counts new events per week and flags a week with at least three, and more than three times the topic's median week over the previous 26 weeks.
+3. **Attention.** It flags open markets whose 24-hour volume is at least five times their usual day (and at least US$1,000), or whose price moved 10 points or more in a day. Once daily snapshots build up, it also compares volume with each market's own history.
+4. **Watchlist.** It shows the three largest open markets in each topic, such as the Satoshi market.
+
+It reads only market listings (titles, dates, prices, volumes). It never fetches trades or account data, and it doesn't store the creator address Polymarket includes in listings.
+
+```
+python3 pm_discover.py --backfill --events events.csv   # first run: also fetch closed Polymarket markets
+python3 pm_discover.py --events events.csv              # daily
+python3 pm_discover.py --offline --now 2026-11-30       # new markets and bursts as of a past day
+```
+
+It writes `pm_report.txt` and `pm_markets.csv`, and caches `pm_data/`. It was tested on mocked API responses with planted new markets and spikes, but not yet against the live APIs, which the sandboxes used here couldn't reach.
+
 ## 5. Limitations
 
 - **Small actors are mostly invisible.** Crypto trades tens of billions of dollars a day. A few people moving even large personal holdings will not stand out from normal market swings. The calibrated monitor can only rule out large, broad exits.
@@ -330,6 +382,7 @@ The evidence points to **lattice** cryptography, not elliptic curves. If so, the
   - exchange flows are free only for Bitcoin and Ethereum;
   - Solana, NEAR, Aptos and Sui have price and volume only;
   - CoinGecko's free history covers just the last year.
+- **Prediction markets only help where a contract pays out on the secret.** Few do, and they are tiny (see "Prediction markets").
 - **Lattice-based schemes are not beyond suspicion.** Anthropic's July findings targeted HAWK, a lattice-based scheme. Hash-based coins such as QRL are the cleaner destination.
 - **Events lists are subjective.** That is why they are kept out of calibration, and why destination episodes are never hidden.
 
@@ -340,8 +393,22 @@ The evidence points to **lattice** cryptography, not elliptic curves. If so, the
 3. **Run the monitor daily, and recalibrate the destination watch** once its locally cached history passes a year.
 4. **Run a power test:** plant exits of known size into the real data to state the smallest exit the monitor can detect.
 5. **Deploy canary addresses** for secp256k1, Ed25519 and BLS12-381. Market data can't see small insiders, but canaries detect anyone *using* a break, of any size.
+6. **Run `pm_discover.py` daily**, starting with one `--backfill` run so the weekly baseline includes closed markets. Then:
+   - check the time of Kobeissi's "not RSA" post against the RSA-2048 market's drop between 08:00 and 09:00 UTC on 30 November;
+   - find the cause of the Anthropic Millennium Prize market's rise from 8.5% to 21.5% on 26–30 October;
+   - check the post times of the 24 November "factoring in P" and "P=NP" claims against the P vs NP market's jump, visible by 00:00 UTC that day.
 
 ## Sources
+
+Added 1 December (prediction markets; prices from the free APIs, read 1 Dec):
+- Polymarket, "Will RSA-2048 be factored by…?" (listing and hourly prices): https://gamma-api.polymarket.com/public-search?q=RSA-2048 ; https://clob.polymarket.com/prices-history?market=31022269390932826634776809361409423710274791434869412655039673125843199729884&interval=max&fidelity=60
+- Polymarket, "Will Satoshi move any Bitcoin in 2026?" (listing, rules and daily prices): https://gamma-api.polymarket.com/public-search?q=satoshi%20move&limit_per_type=5 ; https://clob.polymarket.com/prices-history?market=112007327373263623178671509828927834172092799802464528122988153704237637965568&interval=max&fidelity=1440
+- Polymarket, "Quantum breaks Bitcoin by…?" (listing and rules): https://gamma-api.polymarket.com/events?slug=quantum-breaks-bitcoin-by
+- Polymarket, "Which math problems will AI solve in 2026?" (P vs NP and Riemann rules and prices): https://gamma-api.polymarket.com/events?slug=which-math-problems-will-ai-solve-in-2026
+- Polymarket, "Anthropic announces a Millennium Prize solution by Dec 31" (12-hourly prices): https://clob.polymarket.com/prices-history?market=55016587865309903852389968289633294208829964926943380554880112548796654808601&interval=max&fidelity=720
+- Polymarket, "Which Millennium Prize Problem will AI solve next?" (market notes on Alpöge's 20 Nov claim): https://polymarket.com/event/which-millennium-prize-problem-will-ai-solve-next
+- Unusual Whales, Anthropic Millennium Prize odds fall to 42% (28 Nov 2026): https://unusualwhales.com/news/anthropic-millennium-prize-solution-odds-fall-2026-11-28
+- Kalshi, KXQUANTUM markets and daily candlesticks: https://api.elections.kalshi.com/trade-api/v2/markets?series_ticker=KXQUANTUM ; https://kalshi.com/markets/kxquantum/quantum/kxquantum
 
 Added 1 December (the Anthropic result):
 - Anthropic, "Galactic quasi-polynomial quantum algorithms for integral and module lattices" (30 Nov 2026): https://raw.githubusercontent.com/anthropics/formal-math/main/lattices/papers/01-quasi-polynomial-quantum-algorithms.pdf
