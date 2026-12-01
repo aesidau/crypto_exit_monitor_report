@@ -1,4 +1,4 @@
-date,label
+date,label,scope
 2022-05-09,Terra/LUNA collapse
 2022-11-08,FTX collapse
 2023-10-23,Solana-led altcoin rally (Q4 2023)
@@ -18,3 +18,4 @@ date,label
 2026-09-16,US Fed raises rates
 2026-09-21,Altcoin-season rotation begins (Glassnode)
 2026-10-07,Justin Drake 'bunker mode' warning about AI breaking ECDSA
+2026-11-30,Anthropic publishes quantum attack on module lattices (ML-KEM/ML-DSA); title leaked earlier that day,dest

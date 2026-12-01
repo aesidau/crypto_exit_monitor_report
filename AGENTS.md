@@ -5,7 +5,7 @@ Detect whether people with early knowledge that a signature algorithm has been b
 
 ## Files
 - `cm_monitor.py`: the monitor (Python 3.8+, standard library only; matplotlib optional).
-- `events.csv`: known public events (`date,label`). Used to label episodes.
+- `events.csv`: known public events (`date,label,scope`). Used to label episodes. `scope` lists, separated by `;`, which coins an event can explain: `secp256k1`, `Ed25519`, `eth`, `xrp`, `dest`, `families` or `all`. Blank means all.
 - `cm_calibration.json`: thresholds from `--calibrate`.
 - Generated, untracked: `cm_data/` (cache), `cm_report.txt`, `cm_scores.csv`, `cm_dest_scores.csv`, `cm_episodes.csv`, `cm_chart.png`.
 - other files may also be in the directory but not form part of the project
@@ -22,7 +22,7 @@ Downloads need network access to community-api.coinmetrics.io and api.coingecko.
 ## Conventions
 - **Aggregate data only.** Never identify or track individual people's wallets.
 - **Free data only.** The monitor must run on a laptop with free public APIs.
-- **Don't add events.csv dates near a live investigation.** Listed events hide nearby family-exit episodes from the "unexplained" list. Destination-coin episodes are never hidden.
+- **Scope every new event narrowly.** For about three weeks after an event, it hides family-exit episodes in its scope from the "unexplained" list. Give it only the coins it plausibly affects (for example, `dest` for a lattice-only result). Destination-coin episodes are never hidden, only labelled.
 - **Destination coins:** QRL and MCM are hash-based. ABEL, QTC and CELL are lattice-based, and most CELL trades as an ERC-20/BEP-20 token. Comparing hash-based with lattice-based coins separates a lattice break from an elliptic-curve break.
 - **Report writing:**
   - Give dates and times in UTC.

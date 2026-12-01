@@ -58,7 +58,11 @@ you already know about. Re-calibrate occasionally (e.g. every few months).
 
 Data is cached in ./cm_data, so later runs only download new days. Run it
 daily (cron on Mac/Linux, Task Scheduler on Windows) and read cm_report.txt.
-events.csv has columns: date,label
+events.csv has columns: date,label[,scope]. The optional scope says which
+episodes an event can explain, as ;-separated names: secp256k1, Ed25519, eth,
+xrp, dest (the destination coins), families (all four of the first), or all.
+Blank or missing means all. Example: a lattice-only result gets scope "dest",
+so it labels destination inflows without hiding elliptic-curve family exits.
 
 Data: Coin Metrics Community API, free, Creative Commons licence.
 """
@@ -688,17 +692,33 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
                     add_flag(i, a, "gradual", z7[i], "", [a], watched=True)
         return flags
 
-    # ---- known events
-    explained, _dist = {}, {}
+    # ---- known events (each explains episodes only for the coins in its scope)
+    targets = list(FAMILIES) + list(WATCH) + ["dest"]
+    groups = {"all": targets, "families": list(FAMILIES) + list(WATCH)}
+    explained = {t: {} for t in targets}
+    _dist = {t: {} for t in targets}
     if events_csv:
         with open(events_csv, newline="") as fh:
             for r in csv.DictReader(fh):
                 d0 = date.fromisoformat(r["date"].strip())
-                for k in range(-2, 8 + GRADUAL_DAYS):
-                    day = (d0 + timedelta(days=k)).isoformat()
-                    if day not in _dist or abs(k) < _dist[day]:  # nearest event wins
-                        _dist[day] = abs(k)
-                        explained[day] = f"{r['label']} [{d0.isoformat()}]"
+                scope = set()
+                for tok in (r.get("scope") or "all").split(";"):
+                    tok = tok.strip()
+                    if not tok:
+                        continue
+                    if tok in groups:
+                        scope.update(groups[tok])
+                    elif tok in targets:
+                        scope.add(tok)
+                    else:
+                        sys.exit(f"events.csv: unknown scope '{tok}' on {d0} "
+                                 f"(use {', '.join(targets + list(groups))})")
+                for t in scope or targets:
+                    for k in range(-2, 8 + GRADUAL_DAYS):
+                        day = (d0 + timedelta(days=k)).isoformat()
+                        if day not in _dist[t] or abs(k) < _dist[t][day]:  # nearest event wins
+                            _dist[t][day] = abs(k)
+                            explained[t][day] = f"{r['label']} [{d0.isoformat()}]"
 
     def merge(flags):
         """Merge consecutive flagged days for the same family/coin into episodes."""
@@ -717,11 +737,11 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
                     e.update(peak_z=fl["z"], peak_day=fl["day"], breadth=fl["breadth"])
                 if rank[fl["strength"]] > rank[e["strength"]]:
                     e.update(strength=fl["strength"], support=fl["support"], against=fl["against"])
-                e["explained_by"] = e["explained_by"] or explained.get(fl["day"], "")
+                e["explained_by"] = e["explained_by"] or explained[fl["who"]].get(fl["day"], "")
             else:
                 episodes.append({**fl, "kinds": {fl["kind"]}, "start": fl["day"], "end": fl["day"],
                                  "days": 1, "peak_z": fl["z"], "peak_day": fl["day"],
-                                 "explained_by": explained.get(fl["day"], "")})
+                                 "explained_by": explained[fl["who"]].get(fl["day"], "")})
         for e in episodes:
             e["kind"] = " and ".join(k for k in ("sharp", "gradual") if k in e["kinds"])
         return episodes
@@ -845,7 +865,7 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
     n_exp = len(episodes) - len(live)
     if n_exp:
         L.append(f"\n{n_exp} episodes overlap events.csv and are omitted (see cm_episodes.csv).")
-    L += dest_analyse(data_dir, days, market, exit_z, th, explained, dest_windows)
+    L += dest_analyse(data_dir, days, market, exit_z, th, explained["dest"], dest_windows)
     L += ["", "STRONG = price exit plus two supporting signals and nothing against.",
           "Files: cm_report.txt, cm_episodes.csv, cm_scores.csv" +
           (", cm_chart.png" if _chart(days, exit_z, out_prefix, th) else "")]
