@@ -33,9 +33,14 @@ Usage (Python 3.8+, standard library only):
     python3 pm_discover.py --offline --events events.csv     # re-report from the cache
     python3 pm_discover.py --offline --now 2026-11-30        # new markets and bursts as of a past day
 
-Writes pm_report.txt and pm_markets.csv; caches pm_data/markets.json and
+Writes pm_report.txt and pm_markets.csv; caches pm_data/markets.json,
 pm_data/snapshots.csv (one row per market per day, so attention can later
-be judged against each market's own history).
+be judged against each market's own history) and pm_data/last_run.json.
+
+If a platform can't be reached (after 3 network failures in a row its
+remaining requests are skipped), the report says so at the top, marks its
+markets [old], leaves them out of the attention section, and the script
+exits with status 2 after writing the report.
 """
 import argparse
 import csv
@@ -181,6 +186,46 @@ def get_json(url, tries=3):
     return None
 
 
+class Fetcher:
+    """Counts requests for one platform and stops after repeated network failures."""
+    GIVE_UP_AFTER = 3   # network failures in a row (DNS, connection, timeout)
+
+    def __init__(self, name, log):
+        self.name, self.log = name, log
+        self.requests = self.failed = self.streak = 0
+        self.abandoned = False
+
+    def get(self, url, what):
+        self.requests += 1
+        if self.abandoned:
+            self.failed += 1
+            return None
+        try:
+            d = get_json(url)
+            self.streak = 0
+            return d
+        except urllib.error.HTTPError as ex:   # the server answered: not a network outage
+            self.failed += 1
+            self.streak = 0
+            self.log(f"  {self.name} {what} failed: {ex}")
+        except Exception as ex:                # DNS, connection refused, timeout...
+            self.failed += 1
+            self.streak += 1
+            self.log(f"  {self.name} {what} failed: {ex}")
+            if self.streak >= self.GIVE_UP_AFTER:
+                self.abandoned = True
+                self.log(f"  {self.name}: {self.streak} network failures in a row; skipping its remaining requests")
+        return None
+
+    def state(self):
+        if self.failed == 0:
+            return "ok"
+        return "failed" if self.failed >= self.requests else "partial"
+
+    def summary(self):
+        return {"state": self.state(), "requests": self.requests, "failed": self.failed}
+
+
 # ---------- Polymarket ----------
 
 def _jlist(v):
@@ -230,7 +275,7 @@ def pm_records(event, now):
     return out
 
 
-def fetch_polymarket(backfill, max_pages, log):
+def fetch_polymarket(backfill, max_pages, log, f):
     events = {}
 
     def add(evs):
@@ -245,10 +290,8 @@ def fetch_polymarket(backfill, max_pages, log):
         for extra in modes:
             for page in range(1, max_pages + 1):
                 params = {"q": term, "limit_per_type": 50, "page": page, **extra}
-                try:
-                    d = get_json(f"{GAMMA}/public-search?" + urllib.parse.urlencode(params))
-                except Exception as ex:   # keep going: one failed term shouldn't stop the run
-                    log(f"  Polymarket search '{term}' failed: {ex}")
+                d = f.get(f"{GAMMA}/public-search?" + urllib.parse.urlencode(params), f"search '{term}'")
+                if d is None:   # keep going: one failed term shouldn't stop the run
                     break
                 add((d or {}).get("events"))
                 if not ((d or {}).get("pagination") or {}).get("hasMore"):
@@ -257,10 +300,8 @@ def fetch_polymarket(backfill, max_pages, log):
     for tag in GAMMA_TAGS:
         for offset in (0, 50, 100, 150):
             params = {"tag_slug": tag, "order": "createdAt", "ascending": "false", "limit": 50, "offset": offset}
-            try:
-                d = get_json(f"{GAMMA}/events?" + urllib.parse.urlencode(params))
-            except Exception as ex:
-                log(f"  Polymarket tag '{tag}' failed: {ex}")
+            d = f.get(f"{GAMMA}/events?" + urllib.parse.urlencode(params), f"tag '{tag}'")
+            if d is None:
                 break
             add(d if isinstance(d, list) else [])
             time.sleep(0.2)
@@ -315,16 +356,14 @@ def kalshi_records(event, now):
     return out
 
 
-def fetch_kalshi(max_pages, log):
+def fetch_kalshi(max_pages, log, f):
     events, cursor = [], ""
     for _ in range(max_pages):
         params = {"status": "open", "limit": 200, "with_nested_markets": "true"}
         if cursor:
             params["cursor"] = cursor
-        try:
-            d = get_json(f"{KALSHI}/events?" + urllib.parse.urlencode(params))
-        except Exception as ex:
-            log(f"  Kalshi events failed: {ex}")
+        d = f.get(f"{KALSHI}/events?" + urllib.parse.urlencode(params), "events")
+        if d is None:
             break
         events += (d or {}).get("events") or []
         cursor = (d or {}).get("cursor") or ""
@@ -380,6 +419,19 @@ def retag(cat):
             r["topics"] = ";".join(tops)
             out[k] = r
     return out
+
+
+def save_run(d, now, status):
+    with open(os.path.join(d, "last_run.json"), "w", encoding="utf-8") as fh:
+        json.dump({"time": iso(now), "status": status}, fh, indent=1)
+
+
+def load_run(d):
+    p = os.path.join(d, "last_run.json")
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as fh:
+            return json.load(fh)
+    return {}
 
 
 def write_snapshots(d, records, day):
@@ -446,13 +498,35 @@ def week_start(d):
     return d - timedelta(days=d.weekday())
 
 
-def analyse(cat, hist, events, now, new_days=NEW_DAYS, lookback=False):
+def analyse(cat, hist, events, now, new_days=NEW_DAYS, lookback=False, run=None):
     L = []
     today = now.date()
     recs = list(cat.values())
+    run = run or {}
+    run_time = run.get("time") or ""
     for r in recs:
         r["_created"] = parse_ts(r.get("created"))
+        # not refreshed by the latest download: its prices and volumes are old
+        r["_stale"] = bool(run_time) and (r.get("last_seen") or "") < run_time
     L.append(f"Prediction-market discovery report, as of {fmt_ts(now)} UTC")
+    status = run.get("status") or {}
+    if status:
+        parts = []
+        for name, st in status.items():
+            parts.append(f"{name} {st['state'].upper()}" + ("" if st["state"] == "ok"
+                         else f" ({st['failed']} of {st['requests']} requests failed)"))
+        L.append(f"Last download {fmt_ts(parse_ts(run_time))} UTC: " + "; ".join(parts) + ".")
+        bad = [n for n, st in status.items() if st["state"] != "ok"]
+        if bad:
+            last_ok = {}
+            for r in recs:
+                if r["platform"] in bad and r["_stale"] and not r.get("closed"):
+                    last_ok[r["platform"]] = max(last_ok.get(r["platform"], ""), r.get("last_seen") or "")
+            L.append("WARNING: " + ", ".join(bad) + " did not download completely. Its markets that weren't")
+            L.append("  returned keep figures from an earlier download"
+                     + (" (" + "; ".join(f"{n}: {fmt_ts(parse_ts(t))} UTC" for n, t in sorted(last_ok.items())) + ")"
+                        if last_ok else "") + ",")
+            L.append("  are marked [old] in section 4 and left out of section 3. New markets may be missing from section 1.")
     L.append(f"Catalogue: {len(recs)} markets on these topics "
              f"({sum(1 for r in recs if r['platform'] == 'polymarket')} Polymarket, "
              f"{sum(1 for r in recs if r['platform'] == 'kalshi')} Kalshi), "
@@ -514,13 +588,14 @@ def analyse(cat, hist, events, now, new_days=NEW_DAYS, lookback=False):
         L += ["", "3-4. Skipped: --now looks back, but prices and volumes in the cache are current ones."]
         for r in recs:
             r.pop("_created", None)
+            r.pop("_stale", None)
         return "\n".join(L) + "\n"
 
     # 3. Attention
     L += ["", "3. ATTENTION (open markets)"]
     att = []
     for r in recs:
-        if r.get("closed"):
+        if r.get("closed") or r["_stale"]:
             continue
         reasons = []
         v, v24, ch = r.get("volume"), r.get("volume_24h"), r.get("change_1d")
@@ -556,11 +631,13 @@ def analyse(cat, hist, events, now, new_days=NEW_DAYS, lookback=False):
             L.append(f"      {r['outcome']} {prob(r['price']):>6}"
                      + (f" ({100 * ch:+.1f} 1d)" if ch is not None else "")
                      + f"  vol {money(r.get('volume'))}, 24h {money(r.get('volume_24h'))}"
-                     + f"  {r['platform']}: {r['question'][:80]}")
+                     + f"  {r['platform']}: {r['question'][:80]}"
+                     + (f"  [old: {fmt_ts(parse_ts(r.get('last_seen')))}]" if r["_stale"] else ""))
     L += ["", "A new market or a spike is a reason to look for the rumour behind it, not evidence of",
           "advance knowledge. Many markets on these topics are tiny; one trader can move them."]
     for r in recs:
         r.pop("_created", None)
+        r.pop("_stale", None)
     return "\n".join(L) + "\n"
 
 
@@ -596,14 +673,16 @@ def main():
     if not a.offline:
         log("Downloading market listings...")
         recs = []
-        for e in fetch_polymarket(a.backfill, a.max_pages, log):
+        fp, fk = Fetcher("Polymarket", log), Fetcher("Kalshi", log)
+        for e in fetch_polymarket(a.backfill, a.max_pages, log, fp):
             recs += pm_records(e, now)
-        for e in fetch_kalshi(a.kalshi_pages, log):
+        for e in fetch_kalshi(a.kalshi_pages, log, fk):
             recs += kalshi_records(e, now)
         log(f"  {len(recs)} markets match the topics")
         cat = merge(cat, recs, now)
         save_catalogue(a.data, cat)
         write_snapshots(a.data, recs, now.date().isoformat())
+        save_run(a.data, now, {"polymarket": fp.summary(), "kalshi": fk.summary()})
     elif not cat:
         sys.exit(f"No cache in {a.data}/ yet: run once without --offline.")
     n = len(cat)
@@ -614,12 +693,15 @@ def main():
 
     if a.now:  # looking back: ignore markets created later
         cat = {k: v for k, v in cat.items() if (parse_ts(v.get("created")) or now) <= now}
+    run = load_run(a.data)
     report = analyse(cat, load_snapshots(a.data), load_events(a.events), now, a.new_days,
-                     lookback=bool(a.now))
+                     lookback=bool(a.now), run=run)
     with open(f"{a.out_prefix}_report.txt", "w", encoding="utf-8") as fh:
         fh.write(report)
     write_csv(cat, f"{a.out_prefix}_markets.csv")
     print(report)
+    if not a.offline and any(st["state"] != "ok" for st in (run.get("status") or {}).values()):
+        sys.exit(2)   # report written, but a download failed: lets cron or a wrapper notice
 
 
 if __name__ == "__main__":
