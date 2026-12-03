@@ -1,6 +1,6 @@
 # Can market data reveal a secret break in crypto's signature algorithms?
 
-*An experiment in detecting early "exits" from vulnerable cryptography, using free public data. Data to 29 November 2026.*
+*An experiment in detecting early "exits" from vulnerable cryptography, using free public data. Coin data to 1 December 2026; prediction-market data to 3 December 2026.*
 
 ## Summary
 
@@ -12,6 +12,7 @@
 - **Result 3: the November "AI lab broke cryptography" rumours left no exit in the data.** The rumours started on 15 November. Scott Aaronson then wrote that he is "virtually certain" AI labs hold unreleased cryptanalysis results. Neither moved the signature families, and money didn't flow into post-quantum coins. Bitcoin's fall started two weeks before the first rumour, which itself was offered as an explanation for falling prices.
 - **Result 4: the result is a quantum attack on structured lattices, not elliptic curves (published 30 November).** Anthropic's lead paper, "Galactic quasi-polynomial quantum algorithms for integral and module lattices", gives a quasi-polynomial *quantum* algorithm for module lattices over power-of-two cyclotomic rings, the structure behind ML-KEM and ML-DSA. It is impractical at deployed parameters and doesn't touch the elliptic curves securing Bitcoin and Ethereum. Before the news broke, the market showed no sign that anyone had acted on it. Once the title leaked, the market bought hash-based QRL (+34.7% beyond the market on 30 November) but didn't sell the lattice coins or the signature families.
 - **Prediction markets: nothing to bet on, and new markets followed the rumours.** No Polymarket or Kalshi contract paid out on a theoretical quantum attack on lattices, so insiders had nothing to trade there. A new tool, `pm_discover.py`, logs new markets on these topics. Its first full run found that new markets on factoring, RSA and P vs NP were created within hours to a day of each public rumour, never before one. No market was ever created on lattices, the subject of the actual result. The liquid Satoshi-coins markets (US$6.3M and US$1.5M traded), which would pay out first under an elliptic-curve break, drifted down through the rumours.
+- **Result 5: a US government warning about unpublished results, then the first dormant-coin moves (2–3 December).** On 2 December the NSA, CISA and the White House cyber office said US AI labs had privately disclosed discoveries affecting cryptography *in use*, without naming any algorithm. A leading cryptographer reads this as a likely classical attack on 256-bit elliptic curves; that is an inference, not confirmed. On 3 December, wallets dormant since about 2009 moved at least 200 BTC to addresses that hide their public keys: the "type 1" defence this report describes. Prediction markets on Satoshi's coins and RSA rose only after those on-chain moves, not before the government statement. Coin data for 2–3 December isn't in yet. If both 256-bit curve families are hit, the monitor's main family comparison can't see it (see "December 2026").
 - **Main limitation.** A small group moving its own assets is mostly invisible in aggregate market data. The monitor can only rule out large, broad exits.
 
 ## 1. The problem
@@ -264,6 +265,7 @@ This is the scenario the project was built for: public claims that people inside
 | 30 Nov, 12:10 UTC | Michael Debono (OtterSec) posts the title, found by guessing candidates with AI help: **"Quasi-polynomial quantum algorithms for integral lattices and module lattices of small rank over power-of-two cyclotomic rings"**. Checked here on 1 Dec: it matches both hashes (SHA-256 `cfbaf75b…f335a4`, SHA3-256 `560296b3…2aa387`). |
 | 30 Nov | Reuters, citing three sources, reports that Anthropic plans an announcement on the security of *post-quantum* encryption, not RSA-2048. The Guardian reports that it affects ML-KEM and needs a quantum computer. As of 19:35 UTC the paper isn't out. |
 | 30 Nov, 23:01 UTC | **Anthropic publishes** four theoretical papers on lattice cryptography, with Lean 4 proofs, on GitHub (anthropics/formal-math). The lead paper is the 283-page "Galactic quasi-polynomial quantum algorithms for integral and module lattices". Its abstract says the algorithms aren't practical for ML-KEM or ML-DSA parameter sets. |
+| 30 Nov (by 00:53 UTC, 1 Dec) | **CIRG publishes its first statement**, an initial assessment of Anthropic's findings. It says the algorithm is quasi-polynomial and quantum, and targets certain module-lattice problems, including variants of Ring-LWE and Module-LWE. Against ML-KEM and ML-DSA at deployed sizes it needs "vastly more computation" than the best known attacks. Reports say it urged organisations not to slow their post-quantum migration. The exact publication time wasn't found. Polymarket's "Will the CIRG publish a statement" contracts resolved Yes at 00:53 UTC on 1 December. |
 | 30 Nov | Aaronson's post "Now It Can Be Told": if correct, Ring-LWE and Module-LWE "can no longer be considered quantumly hard". The constants make it impractical, it is "not an imminent danger" to current encryption, and generic LWE is "apparently still standing". |
 
 **What the market data shows** (moves beyond the market; BTC is its raw price change):
@@ -315,9 +317,9 @@ The evidence points to **lattice** cryptography, not elliptic curves. If so, the
   - **Interpretation:** this is the same pattern as 31 March and 7 October. QRL jumps on public quantum news. This time the news was about lattices, and hash-based QRL was the only coin to gain.
   - The publication date (30 November) was added to `events.csv` on 1 December with scope `dest`. It labels destination-coin episodes only and doesn't hide exits from the elliptic-curve families, which the result doesn't affect.
 
-**About CIRG.** The group says nothing about what prompted it, and it names no incident. Its membership leans heavily toward lattice cryptography: Lyubashevsky (a co-designer of ML-DSA/Dilithium), Peikert, Micciancio, Vaikuntanathan, Nguyen, Stephens-Davidowitz and Aggarwal, plus Jain and Lin, who build on lattice assumptions. It also includes factoring and RSA experts (Heninger, May, Tromer), proof-system researchers (Chiesa, Fenzi, Thaler), and Boneh, Green, Kalai, Tessaro, Rouach and Ryan Williams. A body set up to manage a disclosure, staffed largely by lattice experts, fits Aaronson's "theoretical cryptanalysis result" being about lattice problems. The workshop programme above now supports this reading, though nothing has been announced. If that's right, it would matter to this project more than an ECDSA break would. Three of the five destination coins (ABEL, QTC, CELL) depend on lattice problems, and so does the post-quantum migration many chains are planning. A ready-made group for handling a disclosure also suggests the announcement isn't far off.
+**About CIRG.** The group says nothing about what prompted it, and it names no incident. Its membership leans heavily toward lattice cryptography: Lyubashevsky (a co-designer of ML-DSA/Dilithium), Peikert, Micciancio, Vaikuntanathan, Nguyen, Stephens-Davidowitz and Aggarwal, plus Jain and Lin, who build on lattice assumptions. It also includes factoring and RSA experts (Heninger, May, Tromer), proof-system researchers (Chiesa, Fenzi, Thaler), and Boneh, Green, Kalai, Tessaro, Rouach and Ryan Williams. A body set up to manage a disclosure, staffed largely by lattice experts, fits Aaronson's "theoretical cryptanalysis result" being about lattice problems. The workshop programme above now supports this reading, though nothing has been announced. If that's right, it would matter to this project more than an ECDSA break would. Three of the five destination coins (ABEL, QTC, CELL) depend on lattice problems, and so does the post-quantum migration many chains are planning. A ready-made group for handling a disclosure also suggests the announcement isn't far off. **Update (1 December):** this reading was right. CIRG's first statement, published on 30 November alongside Anthropic's papers, assesses the lattice result (see the timeline).
 
-**Monitor implication.** When CIRG's first statement is published, add its date to `events.csv`. Then check whether the lattice coins lagged QRL in the days before. With prices for both hash-based and lattice-based coins, the destination watch can tell a lattice break from an elliptic-curve break.
+**Monitor implication.** CIRG's first statement came out on 30 November, the same day as Anthropic's papers, so the existing 30 November entry in `events.csv` covers it. The lattice coins didn't lag QRL in the days before (see "Insider test, so far"). With prices for both hash-based and lattice-based coins, the destination watch can tell a lattice break from an elliptic-curve break.
 
 **Interpretation.** If any lab insiders acted on non-public results, they did it in amounts too small for this monitor, or through silent routes (cash, stablecoins, private OTC trades). That fits Aaronson's 27 November account: the result he has specific information about is theoretical, which would give insiders no reason to exit. The monitor can rule out a large, broad exit before or during the rumours, and nothing more.
 
@@ -332,7 +334,7 @@ The evidence points to **lattice** cryptography, not elliptic curves. If so, the
 | Polymarket, "Quantum breaks Bitcoin by…" (2026 and 2027) | A quantum computer derives the key of an exposed Bitcoin address, proven on-chain | about US$4,700 traded; the 2026 contract shows no price points after 6 Oct | No |
 | Kalshi, "first useful quantum computer" (KXQUANTUM) | A quantum computer breaks RSA-2048 with Shor's algorithm, or simulates certain enzymes | about 21,000 contracts traded on the before-2027 contract | No |
 | Polymarket, "Will Satoshi move any Bitcoin in 2026?"; Kalshi, "…by 2027?" | Any wallet Arkham labels as Satoshi's sends coins | about US$6.3M and US$1.5M traded | No (but it is the market an elliptic-curve break would hit first) |
-| Kalshi, "polynomial-time classical factoring algorithm" and "RSA-1024 factored" (created 22 Nov, 03:04 UTC); "RSA-2048 factored" (26 Nov, 02:52 UTC) | A classical factoring breakthrough, or the RSA challenge numbers are factored | a few hundred to about US$14,000 per contract by 1 Dec | No |
+| Kalshi, "polynomial-time classical factoring algorithm" and "RSA-1024 factored" (created 22 Nov, 03:04 UTC); "RSA-2048 factored" (26 Nov, 02:52 UTC) | A classical factoring breakthrough, or the RSA challenge numbers are factored | from nothing to about US$19,000 per contract by 1 Dec | No |
 | Polymarket, "Will RSA-2048 be factored by…?" | RSA-2048 is factored | about US$840 by the evening of 30 Nov; about US$400,000 across four contracts by 11:27 UTC on 1 Dec | No. **Created 30 Nov, 03:22 UTC**, after the leak began |
 
 A theoretical quantum attack on lattices pays out on none of them. So for this result, prediction markets had nothing for an insider to trade. The factoring and RSA markets were bets on the louder, wrong rumours, and Polymarket's RSA-2048 market opened 1.5 hours after Hoskinson's title hash (01:45 UTC). Markets get created in response to rumours, so the relevant contract tends to appear only after the secret has started to leak.
@@ -364,7 +366,7 @@ A theoretical quantum attack on lattices pays out on none of them. So for this r
 - **Every new market followed a public rumour,** usually within hours to a day. None came before the rumour it bet on.
 - **Market creators bet on the loud rumours** (factoring, RSA, P vs NP), which turned out to be wrong. Nobody opened a market on lattices, which the result was actually about. New markets measure what the public believes, not what insiders know.
 - **The tool flags these as bursts:** maths markets in the weeks of 23 and 30 November, and RSA markets in the week of 30 November. Each topic had a median of zero new events a week over the previous 26 weeks.
-- **After the publication, the money went to the losing side of the rumours.** By 11:27 UTC on 1 December, Polymarket's four RSA-2048 contracts had traded about US$400,000, nearly all in the previous 24 hours. Yes for "factored by 31 Dec 2026" stood at 1.9%. Kalshi's factoring and RSA contracts fell 12–39 points in a day. The Kalshi Satoshi market traded US$56,800 in 24 hours, against about US$3,600 on a usual day, while its Yes price fell a point to 2.0%. That is consistent with traders unwinding bets that elliptic curves or RSA had been broken.
+- **After the publication, the money went to the losing side of the rumours.** By 11:27 UTC on 1 December, Polymarket's four RSA-2048 contracts had traded about US$400,000, most of it in the previous 24 hours. Yes for "factored by 31 Dec 2026" stood at 1.9%. Kalshi's factoring and RSA contracts fell 12–39 points in a day. The Kalshi Satoshi market traded US$56,800 in 24 hours, against about US$3,600 on a usual day, while its Yes price fell a point to 2.0%. That is consistent with traders unwinding bets that elliptic curves or RSA had been broken.
 
 So far this matches the coin data: no sign that anyone acted before the news.
 
@@ -388,10 +390,44 @@ python3 pm_discover.py --events events.csv              # daily
 python3 pm_discover.py --offline --now 2026-11-30       # new markets and bursts as of a past day
 ```
 
-It writes `pm_report.txt` and `pm_markets.csv`, and caches `pm_data/`. It was tested on mocked API responses with planted new markets and spikes, then run live on 1 December (results above). That run found 170 markets, 17 of which were false matches, such as sports listings that use "RSA" for South Africa, a company called AES, and earnings-call "mention" markets. The topic patterns were tightened and now drop these. The same run's Polymarket tag listings failed with HTTP 406, so it missed at least one market (Polymarket's "polynomial-time classical factoring algorithm", created 1 Dec). The script now retries those requests with different headers.
+It writes `pm_report.txt` and `pm_markets.csv`, and caches `pm_data/`. It was tested on mocked API responses with planted new markets and spikes, then run live twice on 1 December (results above).
+- **First run (11:27 UTC):** it found 170 markets, 17 of which were false matches, such as sports listings that use "RSA" for South Africa, a company called AES, and earnings-call "mention" markets. Its Polymarket topic listings failed with HTTP 406.
+- **Fixes:** the topic patterns were tightened, and markets already in the cache are re-checked against them on every run. Requests that get a 406 are retried with different headers.
+- **Second run (11:36 UTC):** the topic listings worked, and 867 Polymarket events were checked, against 453. It found 156 markets in 50 events, with no false matches. It added Polymarket's "polynomial-time classical factoring algorithm" market (created 01:18 UTC, 1 Dec), which the first run had missed.
+- **Network failures (2 December):** a run in which Polymarket couldn't be reached (DNS errors) produced a report that showed the previous day's Polymarket figures without saying so. The script now stops a platform's requests after three network failures in a row, shows each platform's download status at the top of the report, marks markets not refreshed by the last download as [old], leaves them out of the attention section, and exits with status 2.
+
+### December 2026: the US statement and the first dormant-coin moves
+
+Checked on 3 December. Prediction-market data to 11:19 UTC on 3 December (daily `pm_discover.py` runs and Polymarket's hourly prices). Coin data to 1 December only, so the coin monitor hasn't seen these days yet.
+
+**What happened (UTC):**
+
+| Date | Event |
+|---|---|
+| 1 Dec | Fireblocks researcher Oren Yomtov publishes a white paper on Post-Quantum Bitcoin (PQB). |
+| 2 Dec (time not found) | The NSA releases "NSA Advises Immediate Transition to Post-Quantum Cryptography to Protect National Security Systems". Its inventory step lists algorithms outside CNSA 2.0 or 1.0, including elliptic curves other than P-384 and P-521, and EdDSA. It sets no new deadlines. |
+| 2 Dec (time not found) | **Joint statement by the NSA, CISA and the White House Office of the National Cyber Director.** It says US companies building what it calls "Super Intelligence (SI)" models have told the government about discoveries affecting the security of some cryptography in use today. It says they "do not present an immediate and widespread threat". It names no company, discovery or algorithm, and doesn't mention quantum computers. None of the three documents mentions Anthropic, Bitcoin or Ethereum. |
+| 2–3 Dec | Cryptographer Filippo Valsorda concludes that 256-bit elliptic curves (P-256, Curve25519, X25519, Ed25519) are likely broken or much weaker than thought, probably by a classical attack. He reads "immediate and widespread" as meaning the attack may be barely practical. **This is his inference: no lab has confirmed an elliptic-curve result.** |
+| 3 Dec, 05:50, 05:59, 06:18 and 08:18 | Whale Alert reports four wallets, dormant since about the end of 2009, each moving its whole 50 BTC to a new SegWit address ("bc1q", 62 characters, which CoinDesk identifies as P2WSH: the public key stays hidden until the coins are spent). The sources look like early P2PK-era addresses, but that isn't confirmed for each one. The wallets aren't linked to Satoshi Nakamoto. |
+| 3 Dec (time not found) | Crypto Times reports that a 2009 miner moved 300 BTC out of P2PK outputs to hashed addresses. Whether this overlaps with the four wallets wasn't checked. |
+| 3 Dec | Bitcoin traded at about US$56,400–57,200 during the transfers. CoinDesk's ticker later showed about US$52,960, down about 11.7% on the day. |
+
+**What the prediction markets did:**
+- **No movement before the statement.** Polymarket's "Will Satoshi move any Bitcoin in 2026?" stayed at 1.55–2.05% through 1 and 2 December, including after the government statements. Daily `pm_discover.py` runs on 1 and 2 December also showed nothing unusual in the elliptic-curve markets.
+- **It moved with the on-chain transfers.** Hourly Yes prices on 3 December: 1.65% at 05:00, 1.95% at 06:00, 2.55% at 07:00, 4.1% at 08:00 and 4.45% at 10:00. It traded US$436,200 in 24 hours, against about US$19,300 on a usual day. Kalshi's "Satoshi moves any Bitcoin by 2027" rose from 3.0% to 4.0%, on US$42,000 against about US$3,800 on a usual day. (These markets resolve on coins labelled as Satoshi's, which the moved wallets are not.)
+- **RSA rose again.** Kalshi's "RSA-2048 factored before 2028" jumped 18 points, to 38%. Polymarket's RSA-2048 contracts for 2026, March 2027 and 2027 rose 1.6–5 points, on about US$310,000 of trading in 24 hours.
+- **The Bitcoin quantum upgrade rose.** "Bitcoin quantum-resistant upgrade implemented in 2026?" rose 3.9 points, to 5.9%, on US$3,500 against US$17 on a usual day.
+- **Still no new market** on elliptic curves or lattices.
+
+**What this means:**
+- **No sign of anyone acting early, so far.** The labs' disclosures to the government came at dates that haven't been made public, so the window of private knowledge is unknown. Within the prediction-market data, nothing moved before the 2 December statement, and the big move came only after the on-chain transfers.
+- **These transfers are the "type 1" defence** in "Two kinds of vulnerability": coins with exposed public keys moved to fresh hashed addresses on the same chain. As the report predicted, they can't be told apart from theft on-chain. A move into hashed P2WSH addresses looks more like owners protecting coins than a thief cashing out, but nothing proves it. They followed public warnings, so they show no advance knowledge.
+- **The monitor has a blind spot for this scenario.** Its main test compares the secp256k1 family (Bitcoin and others) with the Ed25519 family (Solana, Cardano and others). If both 256-bit curve families are weakened, as Valsorda suspects, both would fall together and the comparison would cancel out. ETH (secp256k1) and XRP (either curve) would fall too. Only the destination watch (coins that use no elliptic curves) and Bitcoin's and Ethereum's exchange flows could show an exit. Bitcoin's 11.7% fall can't be separated from the wider market with the current tests.
+- **Pending:** coin data for 2 and 3 December (see Next steps).
 
 ## 5. Limitations
 
+- **A break of every elliptic curve at once is hard to see.** The family comparison detects money leaving one curve family for another. If both 256-bit families are affected, it cancels out, leaving only the destination watch and Bitcoin's and Ethereum's exchange flows (see "December 2026").
 - **Small actors are mostly invisible.** Crypto trades tens of billions of dollars a day. A few people moving even large personal holdings will not stand out from normal market swings. The calibrated monitor can only rule out large, broad exits.
 - **Silent exits:**
   - moving to cash, gold or other traditional assets leaves no trace in crypto data;
@@ -412,12 +448,34 @@ It writes `pm_report.txt` and `pm_markets.csv`, and caches `pm_data/`. It was te
 3. **Run the monitor daily, and recalibrate the destination watch** once its locally cached history passes a year.
 4. **Run a power test:** plant exits of known size into the real data to state the smallest exit the monitor can detect.
 5. **Deploy canary addresses** for secp256k1, Ed25519 and BLS12-381. Market data can't see small insiders, but canaries detect anyone *using* a break, of any size.
-6. **Run `pm_discover.py` daily**, starting with one `--backfill` run so the weekly baseline includes closed markets. Then:
+6. **Run `pm_discover.py` daily.** The `--backfill` run is done (1 December, twice; the second run, with the fixed script, also covered the Polymarket topic listings). Then:
    - check the time of Kobeissi's "not RSA" post against the RSA-2048 market's drop between 08:00 and 09:00 UTC on 30 November;
    - find the cause of the Anthropic Millennium Prize market's rise from 8.5% to 21.5% on 26–30 October;
    - check the post times of the 24 November "factoring in P" and "P=NP" claims against the P vs NP market's jump, visible by 00:00 UTC that day.
+7. **Run `cm_monitor.py` once Coin Metrics has 3 December** (afternoon of 4 December, Melbourne time). Check the destination coins for inflows on 2–3 December, Bitcoin's and Ethereum's exchange deposits and withdrawals, and the family scores. Keep 2 December out of `events.csv` until this is done: it is a live investigation, and a listed event would hide nearby family-exit episodes.
+8. **Add a test for a break of every elliptic curve at once:** all elliptic-curve coins together against the destination coins (or against the market median), so that a shared fall doesn't cancel out.
+9. **Find the times of the 2 December statements** (UTC), and watch for any lab confirming an elliptic-curve result.
+10. **Look for a free daily count of long-dormant coins moving**, as an aggregate signal of type 1 defensive moves (no tracking of individual wallets).
 
 ## Sources
+
+Added 3 December (US statement and dormant-coin moves):
+- Unite.AI, US agencies urge faster post-quantum migration after AI discoveries (2 Dec 2026): https://www.unite.ai/us-agencies-urge-faster-post-quantum-migration-after-ai-discoveries/
+- Technology.org, joint statement: "do not present an immediate and widespread threat" (3 Dec 2026): https://www.technology.org/2026/12/03/nsa-ai-discoveries-encryption-threat-post-quantum-cisa-joint-statement/
+- Vibe Math Lab, the ONCD/NSA/CISA statement and the NSA release title (2 Dec 2026): https://vibemathlab.com/news/oncd-nsa-cisa-joint-statement-si-cryptography-2026-12
+- MACCUS, NSA advisory contents and Valsorda's reading (3 Dec 2026): https://maccus.fr/en/nsa-post-quantum-cryptography/
+- dev.ua, the statement and Bitcoin's elliptic curves (3 Dec 2026): https://dev.ua/en/news/quant-1796282131
+- CoinDesk, four "Satoshi-era" wallets move 50 BTC each (3 Dec 2026): https://www.coindesk.com/markets/2026/12/03/four-satoshi-era-wallets-move-50-btc-each-after-nearly-17-years
+- Crypto Briefing via TradingView, the four wallets' transfers (3 Dec 2026): https://www.tradingview.com/news/cryptobriefing:3859aba94094b:0-four-dormant-bitcoin-wallets-move-200-btc-after-nearly-17-years/
+- Crypto Times, a 2009 miner moves 300 BTC out of P2PK outputs (3 Dec 2026): https://www.cryptotimes.io/2026/12/03/satoshi-era-miner-moves-300-bitcoin-out-of-p2pk-outputs-amid-urgent-ai-threat/
+- Cointribune, Fireblocks' Post-Quantum Bitcoin white paper (2 Dec 2026): https://www.cointribune.com/en/16-years-later-satoshis-emergency-bitcoin-plan-guides-the-quantum-response/
+- Polymarket, "Will Satoshi move any Bitcoin in 2026?" hourly prices: https://clob.polymarket.com/prices-history?market=112007327373263623178671509828927834172092799802464528122988153704237637965568&interval=1w&fidelity=60
+
+Added 1 December (CIRG's first statement):
+- Archyde, CIRG's first assessment of Anthropic's findings (1 Dec 2026): https://www.archyde.com/anthropic-quantum-algorithm-targets-module-lattice-post-quantum-cryptography-cirg-finds/
+- Daily News Egypt, CIRG: the attack needs "vastly more computation" than known attacks (1 Dec 2026): https://africa.dailynewsegypt.com/anthropic-post-quantum-encryption/
+- CASRAI, CIRG's initial assessment and its advice on post-quantum migration (1 Dec 2026): https://casrai.org/news/anthropic-post-quantum-lattice-cryptography-research-nist-standards-2026
+- Polymarket, "Will the CIRG publish a statement by…?" (rules and resolution at 00:53 UTC, 1 Dec): https://gamma-api.polymarket.com/events?slug=will-the-cirg-publish-a-statement-by
 
 Added 1 December (prediction markets; prices from the free APIs, read 1 Dec):
 - Polymarket, "Will RSA-2048 be factored by…?" (listing and hourly prices): https://gamma-api.polymarket.com/public-search?q=RSA-2048 ; https://clob.polymarket.com/prices-history?market=31022269390932826634776809361409423710274791434869412655039673125843199729884&interval=max&fidelity=60
