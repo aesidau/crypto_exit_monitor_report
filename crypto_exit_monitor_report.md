@@ -1,6 +1,6 @@
 # Can market data reveal a secret break in crypto's signature algorithms?
 
-*An experiment in detecting early "exits" from vulnerable cryptography, using free public data. Coin data to 1 December 2026; prediction-market data to 3 December 2026.*
+*An experiment in detecting early "exits" from vulnerable cryptography, using free public data. Coin data to 2 December 2026; prediction-market data to 3 December 2026.*
 
 ## Summary
 
@@ -87,6 +87,7 @@ This project focuses on **type 2**, because it forces an exit that markets can r
 7. **Evidence against:** rising withdrawals to self-custody, which suggests a type 1 response instead.
 8. **Ratings.** Strong means two supporting signals and nothing against. Moderate means one supporting signal. Weak means price alone, or evidence against.
 9. **Events.** A list of known public events (crashes, rallies, warnings) labels flags that have an ordinary explanation. Each event can be scoped to the coins it plausibly affects (`secp256k1`, `Ed25519`, `eth`, `xrp`, `dest`; blank means all), so a lattice-only result doesn't hide elliptic-curve exits for the three weeks after it. Destination-coin episodes are never hidden. The report says whether buying started *before* or *after* the nearest event.
+10. **All elliptic curves at once** (added 3 December). If secp256k1 and Ed25519 are weakened together, steps 1–2 cancel out: both families fall, and the fall is treated as an ordinary crash. So the monitor also surfaces broad falls of the elliptic-curve market itself, meaning the median of all 19 coins: a one-day robust score of 4 or more, or 3 or more over 14 days. That happens about 3.8 times a year, mostly in ordinary crashes. Each fall is then rated by whether the coins with no elliptic curves held up beyond their usual market sensitivity (a basket score of 2 or more), plus heavier trading volume and Bitcoin and Ethereum exchange deposits. If those coins fell too, that counts against: it looks like an ordinary sell-off. This test runs separately from the family test and its calibration. Its episodes are listed in their own section and in `cm_episodes.csv` (`who = ec`). Events with scope `ec` (or blank) label them.
 
 ### Destination watch
 
@@ -123,6 +124,13 @@ It correctly ignored:
 - a single-coin crash and a single-coin month-long surge;
 - a lone withdrawal spike;
 - a lone destination pump, which it labelled as coin news.
+
+The all-curve test (3 December) was checked by planting a 12% fall of every elliptic-curve coin on 3 December into the real data:
+- **Coins with no elliptic curves rise 10%:** surfaced as moderate, with "held up or rose" (basket score 4.6, 4/4 up) as support.
+- **They stay flat:** surfaced as weak, price only (basket score 1.2). These coins are too noisy for merely holding flat to count as evidence; they have to be bought.
+- **They fall 20%:** surfaced as weak, with "looks like an ordinary sell-off" against it (basket score −6.7).
+
+On real history it surfaces 20 broad falls since March 2022. Six are labelled by `events.csv`. The 14 others, including 14 November 2026 (−11%), are rated weak. Before late 2025 there are no prices for the coins without elliptic curves, so those episodes are marked "no data yet on coins without elliptic curves". The family results didn't change.
 
 ## 4. Results
 
@@ -398,7 +406,7 @@ It writes `pm_report.txt` and `pm_markets.csv`, and caches `pm_data/`. It was te
 
 ### December 2026: the US statement and the first dormant-coin moves
 
-Checked on 3 December. Prediction-market data to 11:19 UTC on 3 December (daily `pm_discover.py` runs and Polymarket's hourly prices). Coin data to 1 December only, so the coin monitor hasn't seen these days yet.
+Checked on 3 December. Prediction-market data to 11:19 UTC on 3 December (daily `pm_discover.py` runs and Polymarket's hourly prices). Coin data to 2 December (from the 3 December run). Coin Metrics doesn't have 3 December yet.
 
 **What happened (UTC):**
 
@@ -407,6 +415,9 @@ Checked on 3 December. Prediction-market data to 11:19 UTC on 3 December (daily 
 | 1 Dec | Fireblocks researcher Oren Yomtov publishes a white paper on Post-Quantum Bitcoin (PQB). |
 | 2 Dec (time not found) | The NSA releases "NSA Advises Immediate Transition to Post-Quantum Cryptography to Protect National Security Systems". Its inventory step lists algorithms outside CNSA 2.0 or 1.0, including elliptic curves other than P-384 and P-521, and EdDSA. It sets no new deadlines. |
 | 2 Dec (time not found) | **Joint statement by the NSA, CISA and the White House Office of the National Cyber Director.** It says US companies building what it calls "Super Intelligence (SI)" models have told the government about discoveries affecting the security of some cryptography in use today. It says they "do not present an immediate and widespread threat". It names no company, discovery or algorithm, and doesn't mention quantum computers. None of the three documents mentions Anthropic, Bitcoin or Ethereum. |
+| 2 Dec (late) | Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI and Oracle issue a joint statement backing the government's guidance and urging organisations to adopt NIST's post-quantum standards and "accelerate the migration as soon as possible". It doesn't say which companies made disclosures. |
+| 3 Dec | Cloudflare CEO Matthew Prince on X, asked whether RSA-2048 had been cracked: "There are things worse than that." Asked which systems were affected: "Assume anything that uses RSA or Elliptic Curve cryptography." Bitcoin fell about 7% over the following hours. |
+| 3 Dec | Blockstream CEO Adam Back says the advisory's list of elliptic curves outside CNSA 2.0 (which includes secp256k1) dates from October 2016, so it isn't new evidence against Bitcoin's curve. |
 | 2–3 Dec | Cryptographer Filippo Valsorda concludes that 256-bit elliptic curves (P-256, Curve25519, X25519, Ed25519) are likely broken or much weaker than thought, probably by a classical attack. He reads "immediate and widespread" as meaning the attack may be barely practical. **This is his inference: no lab has confirmed an elliptic-curve result.** |
 | 3 Dec, 05:50, 05:59, 06:18 and 08:18 | Whale Alert reports four wallets, dormant since about the end of 2009, each moving its whole 50 BTC to a new SegWit address ("bc1q", 62 characters, which CoinDesk identifies as P2WSH: the public key stays hidden until the coins are spent). The sources look like early P2PK-era addresses, but that isn't confirmed for each one. The wallets aren't linked to Satoshi Nakamoto. |
 | 3 Dec (time not found) | Crypto Times reports that a 2009 miner moved 300 BTC out of P2PK outputs to hashed addresses. Whether this overlaps with the four wallets wasn't checked. |
@@ -422,10 +433,17 @@ Checked on 3 December. Prediction-market data to 11:19 UTC on 3 December (daily 
 **What this means:**
 - **No sign of anyone acting early, so far.** The labs' disclosures to the government came at dates that haven't been made public, so the window of private knowledge is unknown. Within the prediction-market data, nothing moved before the 2 December statement, and the big move came only after the on-chain transfers.
 - **These transfers are the "type 1" defence** in "Two kinds of vulnerability": coins with exposed public keys moved to fresh hashed addresses on the same chain. As the report predicted, they can't be told apart from theft on-chain. A move into hashed P2WSH addresses looks more like owners protecting coins than a thief cashing out, but nothing proves it. They followed public warnings, so they show no advance knowledge.
-- **The monitor has a blind spot for this scenario.** Its main test compares the secp256k1 family (Bitcoin and others) with the Ed25519 family (Solana, Cardano and others). If both 256-bit curve families are weakened, as Valsorda suspects, both would fall together and the comparison would cancel out. ETH (secp256k1) and XRP (either curve) would fall too. Only the destination watch (coins that use no elliptic curves) and Bitcoin's and Ethereum's exchange flows could show an exit. Bitcoin's 11.7% fall can't be separated from the wider market with the current tests.
-- **Pending:** coin data for 2 and 3 December (see Next steps).
+- **The monitor has a blind spot for this scenario.** Its main test compares the secp256k1 family (Bitcoin and others) with the Ed25519 family (Solana, Cardano and others). If both 256-bit curve families are weakened, as Valsorda suspects, both would fall together and the comparison would cancel out. ETH (secp256k1) and XRP (either curve) would fall too. Only the destination watch (coins that use no elliptic curves) and Bitcoin's and Ethereum's exchange flows could show an exit. Bitcoin's 11.7% fall can't be separated from the wider market with the family tests. **Addressed on 3 December:** the all-curve test (section 3, step 10) now surfaces broad falls of the elliptic-curve market and checks whether the coins without elliptic curves held up.
+- **Coin data for 2 December** (the day of the US statements; their times weren't found):
+  - **The coins without elliptic curves rose, including the lattice coins.** Quantus +37.6% beyond the market, from about US$25 to US$35 on US$1.6 million of volume, nearly three times its recent level. Abelian +6.0%, QRL +4.7% (after −15% on 1 December), Cellframe −1.7%. Quantus can't be scored until it has 60 days of market-adjusted history (about early January), and its volume score is held down by its October volumes.
+  - **Reading:** buying in post-quantum coins on the day the NSA told national security systems to move to post-quantum standards. Quantus signs with ML-DSA, which is in CNSA 2.0. No project news was found. Without the statements' times, it can't be shown that the buying followed them.
+  - **No family exit:** all family scores were 1.3 or below.
+  - **No sign of early action before 2 December** in the coin data either: no family exit, and no destination buying apart from the public reaction on 30 November.
+- **Pending:** coin data for 3 December, the day Bitcoin fell about 11.7% (see Next steps).
 
 ## 5. Limitations
+
+- **The all-curve test needs the coins without elliptic curves to be bought.** If holders leave elliptic-curve coins for cash or stablecoins, and the post-quantum coins fall with the rest of crypto, an elliptic-curve break looks exactly like an ordinary crash. The post-quantum coins are also too small and noisy for merely holding steady to count. Before late 2025 there's no price data for them at all.
 
 - **A break of every elliptic curve at once is hard to see.** The family comparison detects money leaving one curve family for another. If both 256-bit families are affected, it cancels out, leaving only the destination watch and Bitcoin's and Ethereum's exchange flows (see "December 2026").
 - **Small actors are mostly invisible.** Crypto trades tens of billions of dollars a day. A few people moving even large personal holdings will not stand out from normal market swings. The calibrated monitor can only rule out large, broad exits.
@@ -452,12 +470,18 @@ Checked on 3 December. Prediction-market data to 11:19 UTC on 3 December (daily 
    - check the time of Kobeissi's "not RSA" post against the RSA-2048 market's drop between 08:00 and 09:00 UTC on 30 November;
    - find the cause of the Anthropic Millennium Prize market's rise from 8.5% to 21.5% on 26–30 October;
    - check the post times of the 24 November "factoring in P" and "P=NP" claims against the P vs NP market's jump, visible by 00:00 UTC that day.
-7. **Run `cm_monitor.py` once Coin Metrics has 3 December** (afternoon of 4 December, Melbourne time). Check the destination coins for inflows on 2–3 December, Bitcoin's and Ethereum's exchange deposits and withdrawals, and the family scores. Keep 2 December out of `events.csv` until this is done: it is a live investigation, and a listed event would hide nearby family-exit episodes.
-8. **Add a test for a break of every elliptic curve at once:** all elliptic-curve coins together against the destination coins (or against the market median), so that a shared fall doesn't cancel out.
+7. **Run `cm_monitor.py` once Coin Metrics has 3 December** (afternoon of 4 December, Melbourne time). Check the destination coins for inflows on 2–3 December, Bitcoin's and Ethereum's exchange deposits and withdrawals, and the family scores. Check the new all-curve section too: 3 December should surface as a broad elliptic-curve fall, rated by whether the coins without elliptic curves held up. Keep 2 and 3 December out of `events.csv`: a listed event would hide nearby family-exit and all-curve episodes.
+8. ~~Add a test for a break of every elliptic curve at once.~~ **Done (3 December):** see section 3, step 10. Original note: all elliptic-curve coins together against the destination coins (or against the market median), so that a shared fall doesn't cancel out.
 9. **Find the times of the 2 December statements** (UTC), and watch for any lab confirming an elliptic-curve result.
-10. **Look for a free daily count of long-dormant coins moving**, as an aggregate signal of type 1 defensive moves (no tracking of individual wallets).
+10. **Look for a free daily count of long-dormant coins moving**. Coin Metrics' free tier has no active-supply or dormancy metrics (checked against `coinmetrics_catalog.csv` on 3 December), so another source is needed, as an aggregate signal of type 1 defensive moves (no tracking of individual wallets).
 
 ## Sources
+
+Added 3 December (NSA statement and the all-curve test):
+- The Hacker News, NSA urges immediate post-quantum migration; eight-company statement (3 Dec 2026): https://thehackernews.com/2026/12/nsa-urges-immediate-post-quantum.html
+- OfficeChai, Prince's posts and Bitcoin's fall (3 Dec 2026): https://officechai.com/ai/bitcoin-drops-7-to-55000-as-warnings-over-elliptic-curve-cryptography-spook-markets/
+- Yahoo News, Adam Back on the advisory's 2016 curve list: https://www.yahoo.com/news/us/articles/adam-back-says-nsa-post-004715966.html
+- Crypto Briefing, dormant-wallet moves and liquidations (3 Dec 2026): https://cryptobriefing.com/bitcoin-slides-nsa-quantum-warning/
 
 Added 3 December (US statement and dormant-coin moves):
 - Unite.AI, US agencies urge faster post-quantum migration after AI discoveries (2 Dec 2026): https://www.unite.ai/us-agencies-urge-faster-post-quantum-migration-after-ai-discoveries/

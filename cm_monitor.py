@@ -28,6 +28,14 @@ What the monitor looks for, per signature family:
 Ethereum (secp256k1 accounts, BLS12-381 validators) and XRP (either key
 type) are watched on their own against both families.
 
+ALL ELLIPTIC CURVES AT ONCE: the family test cancels out if secp256k1 and
+Ed25519 are weakened together, and market adjustment treats a shared fall as
+an ordinary crash. So broad falls of the elliptic-curve market itself (the
+median of all coins above) are surfaced too, and rated by whether the coins
+with no elliptic curves held up beyond their usual market sensitivity, plus
+exchange deposits and trading volume. Most such falls are ordinary crashes:
+list them in events.csv (scope "ec" or blank) to label them.
+
 DESTINATION WATCH: QRL and Mochimo (hash-based signatures) and Abelian,
 Quantus and Cellframe (lattice-based) use no elliptic curves on their own
 chains. Their markets are tiny, so a
@@ -60,7 +68,8 @@ Data is cached in ./cm_data, so later runs only download new days. Run it
 daily (cron on Mac/Linux, Task Scheduler on Windows) and read cm_report.txt.
 events.csv has columns: date,label[,scope]. The optional scope says which
 episodes an event can explain, as ;-separated names: secp256k1, Ed25519, eth,
-xrp, dest (the destination coins), families (all four of the first), or all.
+xrp, ec (the all-curve test), dest (the destination coins), families (the
+first five), or all.
 Blank or missing means all. Example: a lattice-only result gets scope "dest",
 so it labels destination inflows without hiding elliptic-curve family exits.
 
@@ -102,6 +111,9 @@ Z_GRADUAL_SUPPORTED = 3.0         # 14-day exit backed by volume, activity or de
 MIN_PERIODS_GRADUAL = 150         # 14-day sums overlap, so need a longer baseline
 Z_WATCH = 4.5                     # single watched coins: a little stricter
 Z_FLOW = 3.0                      # exchange deposits/withdrawals: supporting level
+Z_EC_DROP = 4.0                   # all-curve test: one-day fall of the elliptic-curve market (robust z)
+Z_EC_DROP_14 = 3.0                # ... and the 14-day fall (14-day sums are smoother, so a lower bar)
+Z_NONEC = 2.0                     # coins with no elliptic curves held up (or fell) beyond their beta
 BREADTH = 0.6                     # share of a family's coins that must lag
 MIN_MEMBERS = 3                   # family needs this many coins with data that day
 GRADUAL_DAYS = 14                 # window for slow exits
@@ -302,6 +314,26 @@ def update_dest(data_dir, key=None):
 
 Z_DEST = 6.0          # tiny coins jump on rumours: high bar, and volume must agree
 Z_DEST_VOL = 2.0
+
+
+def dest_relative(data_dir, days, market):
+    """Each destination coin's daily move beyond what the market explains (beta-adjusted),
+    for coins with enough history. Used by the all-curve test."""
+    out = {}
+    for sym, _, _, _ in DEST:
+        path = os.path.join(data_dir, f"dest_{sym.lower()}.csv")
+        if not os.path.exists(path):
+            continue
+        with open(path, newline="") as fh:
+            data = {r["day"]: r for r in csv.DictReader(fh)}
+        p = [num(data.get(d, {}).get("price")) for d in days]
+        if sum(x is not None for x in p) < MIN_PERIODS:
+            continue
+        r = [None] + [math.log(p[i] / p[i - 1]) if p[i] and p[i - 1] else None for i in range(1, len(days))]
+        b = rolling_beta(r, market)
+        out[sym] = [r[i] - b[i] * market[i] if None not in (r[i], b[i], market[i]) else None
+                    for i in range(len(days))]
+    return out
 
 
 def dest_analyse(data_dir, days, market, exit_z, th, explained, windows=()):
@@ -571,6 +603,7 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
     for a, r in ret.items():
         b = rolling_beta(r, market)
         res[a] = [r[i] - b[i] * market[i] if None not in (r[i], b[i], market[i]) else None for i in range(n)]
+    raw_ret = ret  # unadjusted, for counting how many coins fell
     ret = res  # from here on, "returns" are market-adjusted
 
     fams = {f: [m for m in ms if m in raw] for f, ms in FAMILIES.items()}
@@ -693,8 +726,8 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
         return flags
 
     # ---- known events (each explains episodes only for the coins in its scope)
-    targets = list(FAMILIES) + list(WATCH) + ["dest"]
-    groups = {"all": targets, "families": list(FAMILIES) + list(WATCH)}
+    targets = list(FAMILIES) + list(WATCH) + ["ec", "dest"]
+    groups = {"all": targets, "families": list(FAMILIES) + list(WATCH) + ["ec"]}
     explained = {t: {} for t in targets}
     _dist = {t: {} for t in targets}
     if events_csv:
@@ -792,18 +825,63 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
     episodes = merge(detect(th))
     episodes.sort(key=lambda e: e["end"], reverse=True)
 
+    # ---- all elliptic curves at once (separate from the family test and its calibration)
+    ec_z1 = robust_z(market)
+    ec_z14 = robust_z(rolling_sum(market), gap=GRADUAL_DAYS, minp=MIN_PERIODS_GRADUAL)
+    nonec = dest_relative(data_dir, days, market)
+    basket = [med([r[i] for r in nonec.values()]) for i in range(n)]
+    nz1 = robust_z(basket)
+    nz14 = robust_z(rolling_sum(basket), gap=GRADUAL_DAYS)
+    ec_flags = []
+    for i in range(n):
+        for kind, ez, nz, thr in (("sharp", ec_z1, nz1, Z_EC_DROP), ("gradual", ec_z14, nz14, Z_EC_DROP_14)):
+            if ez[i] is None or ez[i] > -thr:
+                continue
+            gradual = kind == "gradual"
+            have = [a for a in raw_ret if raw_ret[a][i] is not None]
+            down = sum(1 for a in have if raw_ret[a][i] < 0)
+            sup, con = [], []
+            if nz[i] is not None:
+                ups = sum(1 for r in nonec.values() if r[i] is not None and r[i] > 0)
+                cnt = sum(1 for r in nonec.values() if r[i] is not None)
+                if nz[i] >= Z_NONEC:
+                    sup.append(f"coins with no elliptic curves held up or rose (z {nz[i]:.1f}, {ups}/{cnt} up)")
+                elif nz[i] <= -Z_NONEC:
+                    con.append(f"coins with no elliptic curves fell too (z {nz[i]:.1f}): looks like an ordinary sell-off")
+            rng_ = range(max(0, i - GRADUAL_DAYS + 1), i + 1) if gradual else [i]
+            v = med([mean([z_vol[a][j] for j in rng_]) for a in z_vol])
+            if v is not None and v > (1.0 if gradual else 2.0):
+                sup.append(f"trading volume up (median z {v:.1f})")
+            for c, name in (("btc", "Bitcoin"), ("eth", "Ethereum")):
+                if c in flows:
+                    dz = flows[c]["dep7" if gradual else "dep1"][i]
+                    if dz is not None and dz > Z_FLOW:
+                        sup.append(f"{name} deposits to exchanges up (z {dz:.1f})")
+            div = any(x.startswith("coins with no elliptic") for x in sup)
+            strength = ("weak" if con else "strong" if div and len(sup) >= 2
+                        else "moderate" if div or len(sup) >= 2 else "weak")
+            ec_flags.append({"day": days[i], "who": "ec", "kind": kind, "z": ez[i],
+                             "breadth": f"{down}/{len(have)} coins down"
+                                        + ("" if nz[i] is not None else "; no data yet on coins without elliptic curves"),
+                             "strength": strength,
+                             "support": "; ".join(sup), "against": "; ".join(con)})
+            break  # one flag per day; sharp takes precedence
+    ec_episodes = merge(ec_flags)
+    ec_episodes.sort(key=lambda e: e["end"], reverse=True)
+
     # ---- CSV outputs
     with open(f"{out_prefix}_episodes.csv", "w", newline="") as fh:
         cols = ["start", "end", "days", "who", "kind", "peak_day", "peak_z", "breadth", "strength",
                 "support", "against", "explained_by"]
         w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
-        for e in episodes:
+        for e in episodes + ec_episodes:
             w.writerow({**e, "peak_z": f"{e['peak_z']:.2f}"})
     with open(f"{out_prefix}_scores.csv", "w", newline="") as fh:
         w = csv.writer(fh)
         hdr = ["day"] + [f"{k}_exit_{t}" for k in exit_z for t in ("1d", f"{GRADUAL_DAYS}d")] + \
-              [f"{a}_{k}" for a in flows for k in ("dep1", "wd1", "dep7", "wd7")]
+              [f"{a}_{k}" for a in flows for k in ("dep1", "wd1", "dep7", "wd7")] + \
+              ["ec_market_pct", "ec_drop_1d", f"ec_drop_{GRADUAL_DAYS}d", "nonec_1d", f"nonec_{GRADUAL_DAYS}d"]
         w.writerow(hdr)
         for i, d in enumerate(days):
             row = [d]
@@ -812,6 +890,9 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
             for a in flows:
                 row += ["" if flows[a][k][i] is None else f"{flows[a][k][i]:.2f}"
                         for k in ("dep1", "wd1", "dep7", "wd7")]
+            row += ["" if market[i] is None else f"{100 * (math.exp(market[i]) - 1):.1f}"]
+            row += ["" if z[i] is None else f"{-z[i]:.2f}" for z in (ec_z1, ec_z14)]
+            row += ["" if z[i] is None else f"{z[i]:.2f}" for z in (nz1, nz14)]
             w.writerow(row)
 
     # ---- report
@@ -842,7 +923,7 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
     recent_cut = (date.fromisoformat(newest) - timedelta(days=30)).isoformat()
     ongoing = [e for e in live if e["end"] >= recent_cut]
     L += ["", f"Episodes in the last 30 days: {len(ongoing)}"]
-    names = {**{f: f"{f} family" for f in FAMILIES}, **WATCH}
+    names = {**{f: f"{f} family" for f in FAMILIES}, **WATCH, "ec": "all elliptic-curve coins at once"}
 
     def describe(e):
         span = e["start"] if e["start"] == e["end"] else f"{e['start']} to {e['end']}"
@@ -865,6 +946,30 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
     n_exp = len(episodes) - len(live)
     if n_exp:
         L.append(f"\n{n_exp} episodes overlap events.csv and are omitted (see cm_episodes.csv).")
+
+    L += ["", "All elliptic curves at once: the elliptic-curve market against coins with none",
+          f"  (EC drop = fall of the median elliptic-curve coin, robust z; one-day {Z_EC_DROP:.0f}+ or "
+          f"{GRADUAL_DAYS}-day {Z_EC_DROP_14:.0f}+ is surfaced.",
+          "   Non-EC = median move of the coins with no elliptic curves beyond what the market explains;",
+          f"   {Z_NONEC:.0f}+ means they held up, which is what a cryptographic cause would predict.)",
+          f"  {'day':10}  {'EC market':>9}  {'EC drop 1d/' + str(GRADUAL_DAYS) + 'd':>15}  "
+          f"{'non-EC 1d/' + str(GRADUAL_DAYS) + 'd':>15}"]
+    for i in range(max(0, n - 7), n):
+        mk = "-" if market[i] is None else f"{100 * (math.exp(market[i]) - 1):+.1f}%"
+        dr = f"{fmt(-ec_z1[i] if ec_z1[i] is not None else None)}/{fmt(-ec_z14[i] if ec_z14[i] is not None else None).strip():>5}"
+        ne = f"{fmt(nz1[i])}/{fmt(nz14[i]).strip():>5}"
+        L.append(f"  {days[i]}  {mk:>9}  {dr:>15}  {ne:>15}")
+    ec_live = [e for e in ec_episodes if not e["explained_by"]]
+    ec_recent = [e for e in ec_live if e["end"] >= recent_cut]
+    ec_older = [e for e in ec_live if e["end"] < recent_cut]
+    L.append(f"  Episodes in the last 30 days: {len(ec_recent)}")
+    for e in ec_recent:
+        L += ["  " + x for x in describe(e)]
+    L.append(f"  Earlier unexplained: {len(ec_older)} (newest first, up to 10)")
+    for e in ec_older[:10]:
+        L += ["  " + x for x in describe(e)]
+    if len(ec_episodes) > len(ec_live):
+        L.append(f"  {len(ec_episodes) - len(ec_live)} more overlap events.csv (see cm_episodes.csv, who = ec).")
     L += dest_analyse(data_dir, days, market, exit_z, th, explained["dest"], dest_windows)
     L += ["", "STRONG = price exit plus two supporting signals and nothing against.",
           "Files: cm_report.txt, cm_episodes.csv, cm_scores.csv" +

@@ -6,7 +6,7 @@ Detect whether people with early knowledge that a signature algorithm has been b
 ## Files
 - `cm_monitor.py`: the monitor (Python 3.8+, standard library only; matplotlib optional).
 - `pm_discover.py`: prediction-market discovery (Polymarket, Kalshi). Logs new markets on cryptography-breaking topics, weekly bursts and attention spikes. Standard library only.
-- `events.csv`: known public events (`date,label,scope`). Used to label episodes. `scope` lists, separated by `;`, which coins an event can explain: `secp256k1`, `Ed25519`, `eth`, `xrp`, `dest`, `families` or `all`. Blank means all.
+- `events.csv`: known public events (`date,label,scope`). Used to label episodes. `scope` lists, separated by `;`, which coins an event can explain: `secp256k1`, `Ed25519`, `eth`, `xrp`, `ec` (the all-curve test), `dest`, `families` or `all`. Blank means all.
 - `cm_calibration.json`: thresholds from `--calibrate`.
 - Generated, untracked: `cm_data/` (cache), `cm_report.txt`, `cm_scores.csv`, `cm_dest_scores.csv`, `cm_episodes.csv`, `cm_chart.png`, `pm_data/` (cache), `pm_report.txt`, `pm_markets.csv`.
 - other files may also be in the directory but not form part of the project
