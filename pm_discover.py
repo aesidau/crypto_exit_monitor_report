@@ -41,6 +41,21 @@ If a platform can't be reached (after 3 network failures in a row its
 remaining requests are skipped), the report says so at the top, marks its
 markets [old], leaves them out of the attention section, and the script
 exits with status 2 after writing the report.
+
+Australia: Polymarket's domains may not resolve. Since August 2025 the ACMA
+has directed Australian internet providers to block Polymarket, and they
+usually do it at the DNS level, so every Polymarket request fails with
+"Name or service not known" ([Errno -2]) and the report shows "polymarket
+FAILED". Check with `dig +short gamma-api.polymarket.com` (empty) against
+`dig +short gamma-api.polymarket.com @1.1.1.1` (addresses). One fix on a
+systemd-resolved system is to send only Polymarket lookups to a public
+resolver, in /etc/systemd/resolved.conf.d/polymarket.conf:
+    [Resolve]
+    DNS=1.1.1.1 1.0.0.1
+    Domains=~polymarket.com
+then `sudo systemctl restart systemd-resolved`. A one-off "Temporary failure
+in name resolution" ([Errno -3]) on a single Kalshi request is different: a
+passing glitch, and a re-run usually succeeds.
 """
 import argparse
 import csv
