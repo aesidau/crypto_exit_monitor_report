@@ -36,6 +36,21 @@ with no elliptic curves held up beyond their usual market sensitivity, plus
 exchange deposits and trading volume. Most such falls are ordinary crashes:
 list them in events.csv (scope "ec" or blank) to label them.
 
+BITCOIN AGAINST ETHEREUM: both use secp256k1, so Bitcoin falling behind
+Ethereum (each adjusted for market sensitivity) points to a worry about
+Bitcoin itself, such as its dormant exposed-key coins or a slow upgrade,
+rather than about the curve. The family test barely sees this, because a
+family is its median coin. It is surfaced only when Bitcoin itself fell
+beyond the market and accounts for at least half the gap, so Ethereum
+rallying on its own news (ETF filings, say) is not counted. Rated with
+Bitcoin's trading volume and exchange deposits; withdrawals to self-custody
+count against. Label known news with events.csv scope "btc".
+
+WATCH LEVEL: family and single-coin exit scores of 5.0 or more that are not
+part of an episode are listed separately, with how often that happened in
+the baseline. Big crashes often produce such scores, so they are a reason
+to look, not an alarm; the calibrated thresholds still define an episode.
+
 DESTINATION WATCH: QRL and Mochimo (hash-based signatures) and Abelian,
 Quantus and Cellframe (lattice-based) use no elliptic curves on their own
 chains. Their markets are tiny, so a
@@ -68,8 +83,8 @@ Data is cached in ./cm_data, so later runs only download new days. Run it
 daily (cron on Mac/Linux, Task Scheduler on Windows) and read cm_report.txt.
 events.csv has columns: date,label[,scope]. The optional scope says which
 episodes an event can explain, as ;-separated names: secp256k1, Ed25519, eth,
-xrp, ec (the all-curve test), dest (the destination coins), families (the
-first five), or all.
+xrp, btc (Bitcoin against Ethereum), ec (the all-curve test), dest (the
+destination coins), families (all but dest), or all.
 Blank or missing means all. Example: a lattice-only result gets scope "dest",
 so it labels destination inflows without hiding elliptic-curve family exits.
 
@@ -113,6 +128,8 @@ Z_WATCH = 4.5                     # single watched coins: a little stricter
 Z_FLOW = 3.0                      # exchange deposits/withdrawals: supporting level
 Z_EC_DROP = 4.0                   # all-curve test: one-day fall of the elliptic-curve market (robust z)
 Z_EC_DROP_14 = 3.0                # ... and the 14-day fall (14-day sums are smoother, so a lower bar)
+Z_BTC = 4.0                       # Bitcoin against Ethereum: one-day or 14-day robust z, Bitcoin-led
+WATCH_LEVEL = 5.0                 # list family and single-coin exit scores from here (below the episode thresholds)
 Z_NONEC = 2.0                     # coins with no elliptic curves held up (or fell) beyond their beta
 BREADTH = 0.6                     # share of a family's coins that must lag
 MIN_MEMBERS = 3                   # family needs this many coins with data that day
@@ -726,8 +743,8 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
         return flags
 
     # ---- known events (each explains episodes only for the coins in its scope)
-    targets = list(FAMILIES) + list(WATCH) + ["ec", "dest"]
-    groups = {"all": targets, "families": list(FAMILIES) + list(WATCH) + ["ec"]}
+    targets = list(FAMILIES) + list(WATCH) + ["btc", "ec", "dest"]
+    groups = {"all": targets, "families": list(FAMILIES) + list(WATCH) + ["btc", "ec"]}
     explained = {t: {} for t in targets}
     _dist = {t: {} for t in targets}
     if events_csv:
@@ -869,19 +886,61 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
     ec_episodes = merge(ec_flags)
     ec_episodes.sort(key=lambda e: e["end"], reverse=True)
 
+    # ---- Bitcoin against Ethereum: same curve, so a gap is a worry about Bitcoin itself
+    btc_episodes, b1, b14 = [], [None] * n, [None] * n
+    b_rel = b_btc = b_eth = [None] * n
+    if "btc" in ret and "eth" in ret:
+        b_rel = [ret["btc"][i] - ret["eth"][i] if None not in (ret["btc"][i], ret["eth"][i]) else None
+                 for i in range(n)]
+        b_btc, b_eth = ret["btc"], ret["eth"]
+        rel14, btc14, eth14 = rolling_sum(b_rel), rolling_sum(b_btc), rolling_sum(b_eth)
+        b1 = robust_z(b_rel)
+        b14 = robust_z(rel14, gap=GRADUAL_DAYS, minp=MIN_PERIODS_GRADUAL)
+        bflags = []
+        for i in range(n):
+            for kind, z, r, b, e in (("sharp", b1[i], b_rel[i], b_btc[i], b_eth[i]),
+                                     ("gradual", b14[i], rel14[i], btc14[i], eth14[i])):
+                if z is None or z > -Z_BTC or None in (r, b, e):
+                    continue
+                if not (b < 0 and b <= 0.5 * r):
+                    continue  # Ethereum rallying on its own news, not Bitcoin falling
+                gradual = kind == "gradual"
+                rng_ = range(max(0, i - GRADUAL_DAYS + 1), i + 1) if gradual else [i]
+                sup, con = [], []
+                v = mean([z_vol["btc"][j] for j in rng_]) if "btc" in z_vol else None
+                if v is not None and v > (1.0 if gradual else 2.0):
+                    sup.append(f"Bitcoin trading volume up (z {v:.1f})")
+                if "btc" in flows:
+                    dz = flows["btc"]["dep7" if gradual else "dep1"][i]
+                    wz = flows["btc"]["wd7" if gradual else "wd1"][i]
+                    if dz is not None and dz > Z_FLOW:
+                        sup.append(f"Bitcoin deposits to exchanges up (z {dz:.1f})")
+                    if wz is not None and wz > Z_FLOW:
+                        con.append(f"Bitcoin withdrawals to self-custody up too (z {wz:.1f}): looks more like type 1")
+                strength = "weak" if con or not sup else ("strong" if len(sup) >= 2 else "moderate")
+                pct = lambda x: f"{100 * (math.exp(x) - 1):+.1f}%"
+                bflags.append({"day": days[i], "who": "btc", "kind": kind, "z": z,
+                               "breadth": f"Bitcoin {pct(b)}, Ethereum {pct(e)} beyond the market"
+                                          + (f" over {GRADUAL_DAYS} days" if gradual else ""),
+                               "strength": strength, "support": "; ".join(sup), "against": "; ".join(con)})
+                break  # one flag per day; sharp takes precedence
+        btc_episodes = merge(bflags)
+        btc_episodes.sort(key=lambda e: e["end"], reverse=True)
+
     # ---- CSV outputs
     with open(f"{out_prefix}_episodes.csv", "w", newline="") as fh:
         cols = ["start", "end", "days", "who", "kind", "peak_day", "peak_z", "breadth", "strength",
                 "support", "against", "explained_by"]
         w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
-        for e in episodes + ec_episodes:
+        for e in episodes + ec_episodes + btc_episodes:
             w.writerow({**e, "peak_z": f"{e['peak_z']:.2f}"})
     with open(f"{out_prefix}_scores.csv", "w", newline="") as fh:
         w = csv.writer(fh)
         hdr = ["day"] + [f"{k}_exit_{t}" for k in exit_z for t in ("1d", f"{GRADUAL_DAYS}d")] + \
               [f"{a}_{k}" for a in flows for k in ("dep1", "wd1", "dep7", "wd7")] + \
-              ["ec_market_pct", "ec_drop_1d", f"ec_drop_{GRADUAL_DAYS}d", "nonec_1d", f"nonec_{GRADUAL_DAYS}d"]
+              ["ec_market_pct", "ec_drop_1d", f"ec_drop_{GRADUAL_DAYS}d", "nonec_1d", f"nonec_{GRADUAL_DAYS}d",
+               "btc_vs_eth_1d", f"btc_vs_eth_{GRADUAL_DAYS}d"]
         w.writerow(hdr)
         for i, d in enumerate(days):
             row = [d]
@@ -893,6 +952,7 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
             row += ["" if market[i] is None else f"{100 * (math.exp(market[i]) - 1):.1f}"]
             row += ["" if z[i] is None else f"{-z[i]:.2f}" for z in (ec_z1, ec_z14)]
             row += ["" if z[i] is None else f"{z[i]:.2f}" for z in (nz1, nz14)]
+            row += ["" if z[i] is None else f"{-z[i]:.2f}" for z in (b1, b14)]
             w.writerow(row)
 
     # ---- report
@@ -923,7 +983,8 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
     recent_cut = (date.fromisoformat(newest) - timedelta(days=30)).isoformat()
     ongoing = [e for e in live if e["end"] >= recent_cut]
     L += ["", f"Episodes in the last 30 days: {len(ongoing)}"]
-    names = {**{f: f"{f} family" for f in FAMILIES}, **WATCH, "ec": "all elliptic-curve coins at once"}
+    names = {**{f: f"{f} family" for f in FAMILIES}, **WATCH, "ec": "all elliptic-curve coins at once",
+             "btc": "Bitcoin (relative to Ethereum)"}
 
     def describe(e):
         span = e["start"] if e["start"] == e["end"] else f"{e['start']} to {e['end']}"
@@ -946,6 +1007,43 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
     n_exp = len(episodes) - len(live)
     if n_exp:
         L.append(f"\n{n_exp} episodes overlap events.csv and are omitted (see cm_episodes.csv).")
+
+    # watch level: exit scores below the episode thresholds, not part of any episode
+    in_ep = set()
+    for e in episodes:
+        d = date.fromisoformat(e["start"])
+        while d <= date.fromisoformat(e["end"]):
+            in_ep.add((e["who"], d.isoformat()))
+            d += timedelta(days=1)
+    def watch_hits(i):
+        out = []
+        for k in exit_z:
+            s1, s14 = [(-z[i] if z[i] is not None else None) for z in exit_z[k]]
+            if max([x for x in (s1, s14) if x is not None], default=0) >= WATCH_LEVEL and (k, days[i]) not in in_ep:
+                out.append((k, s1, s14))
+        return out
+    b_end = saved["baseline_end"] if os.path.exists(calib_file) else calib_end
+    runs, last = 0, None
+    for i in range(n):
+        if first_scored <= days[i] < b_end and watch_hits(i):
+            if last is None or i - last > 3:
+                runs += 1
+            last = i
+    b_years = max((date.fromisoformat(b_end) - date.fromisoformat(first_scored)).days / 365.25, 0.1)
+    L += ["", f"Watch level: exit scores of {WATCH_LEVEL:.1f}+ not part of an episode, last 30 days",
+          f"  (in the baseline such days came about {runs / b_years:.1f} times a year, often in ordinary crashes)"]
+    shown = 0
+    for i in range(n):
+        if days[i] < recent_cut:
+            continue
+        for k, s1, s14 in watch_hits(i):
+            mk = "" if market[i] is None else f"; elliptic-curve market {100 * (math.exp(market[i]) - 1):+.1f}% that day"
+            ex = explained[k].get(days[i], "")
+            L.append(f"  {days[i]}  {k}: 1d {fmt(s1).strip()}, {GRADUAL_DAYS}d {fmt(s14).strip()}{mk}"
+                     + (f"; near event: {ex}" if ex else ""))
+            shown += 1
+    if not shown:
+        L.append("  none")
 
     L += ["", "All elliptic curves at once: the elliptic-curve market against coins with none",
           f"  (EC drop = fall of the median elliptic-curve coin, robust z; one-day {Z_EC_DROP:.0f}+ or "
@@ -970,6 +1068,25 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
         L += ["  " + x for x in describe(e)]
     if len(ec_episodes) > len(ec_live):
         L.append(f"  {len(ec_episodes) - len(ec_live)} more overlap events.csv (see cm_episodes.csv, who = ec).")
+    L += ["", "Bitcoin against Ethereum (both secp256k1): a worry about Bitcoin itself, not the curve",
+          f"  (positive = Bitcoin falling behind Ethereum beyond what the market explains, robust z; one-day or",
+          f"   {GRADUAL_DAYS}-day {Z_BTC:.0f}+ is surfaced when Bitcoin itself fell and accounts for at least half the gap)",
+          f"  {'day':10}  {'BTC-ETH 1d/' + str(GRADUAL_DAYS) + 'd':>15}  {'BTC beyond mkt':>14}  {'ETH beyond mkt':>14}"]
+    pc = lambda x: "-" if x is None else f"{100 * (math.exp(x) - 1):+.1f}%"
+    for i in range(max(0, n - 7), n):
+        sc = f"{fmt(-b1[i] if b1[i] is not None else None)}/{fmt(-b14[i] if b14[i] is not None else None).strip():>5}"
+        L.append(f"  {days[i]}  {sc:>15}  {pc(b_btc[i]):>14}  {pc(b_eth[i]):>14}")
+    b_live = [e for e in btc_episodes if not e["explained_by"]]
+    b_recent = [e for e in b_live if e["end"] >= recent_cut]
+    b_older = [e for e in b_live if e["end"] < recent_cut]
+    L.append(f"  Episodes in the last 30 days: {len(b_recent)}")
+    for e in b_recent:
+        L += ["  " + x for x in describe(e)]
+    L.append(f"  Earlier unexplained: {len(b_older)} (newest first, up to 10)")
+    for e in b_older[:10]:
+        L += ["  " + x for x in describe(e)]
+    if len(btc_episodes) > len(b_live):
+        L.append(f"  {len(btc_episodes) - len(b_live)} more overlap events.csv (see cm_episodes.csv, who = btc).")
     L += dest_analyse(data_dir, days, market, exit_z, th, explained["dest"], dest_windows)
     L += ["", "STRONG = price exit plus two supporting signals and nothing against.",
           "Files: cm_report.txt, cm_episodes.csv, cm_scores.csv" +
