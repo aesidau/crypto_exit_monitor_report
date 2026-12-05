@@ -30,6 +30,7 @@ Downloads need network access to community-api.coinmetrics.io and api.coingecko.
 - **Report writing:**
   - Give dates and times in UTC.
   - Decode X post times from post IDs (`(id >> 22) + 1288834974657` ms).
+  - Time announcements by their first Hacker News submission (exact UTC `created_at` from hn.algolia.com's search API), and on-chain moves by when a node first received the transaction (blockchain.com's `rawtx` `time`). Treat every such time as an upper bound.
   - Separate verified facts from claims and inferences, and cite sources in the report's Sources section.
   - Keep conclusions cautious: a market move is never proof of advance knowledge.
 - **Git:** commit only when asked. Commit the report and code, not the generated outputs.
