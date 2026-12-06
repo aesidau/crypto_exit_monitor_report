@@ -85,7 +85,8 @@ events.csv has columns: date,label[,scope]. The optional scope says which
 episodes an event can explain, as ;-separated names: secp256k1, Ed25519, eth,
 xrp, btc (Bitcoin against Ethereum), ec (the all-curve test), dest (the
 destination coins), families (all but dest), or all.
-Blank or missing means all. Example: a lattice-only result gets scope "dest",
+Blank or missing means all. If the --events file doesn't exist, the script
+stops before downloading and says so. Example: a lattice-only result gets scope "dest",
 so it labels destination inflows without hiding elliptic-curve family exits.
 
 Data: Coin Metrics Community API, free, Creative Commons licence.
@@ -1142,6 +1143,8 @@ def main():
                     help="compare all destination coins day by day over this span, "
                          "e.g. 2026-09-28:2026-10-08 (repeatable)")
     a = ap.parse_args()
+    if a.events and not os.path.isfile(a.events):
+        sys.exit(f"Events file not found: {a.events!r}. Check the name, or leave out --events. Nothing was downloaded.")
     windows = []
     for w in a.dest_window:
         try:

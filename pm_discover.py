@@ -33,6 +33,9 @@ Usage (Python 3.8+, standard library only):
     python3 pm_discover.py --offline --events events.csv     # re-report from the cache
     python3 pm_discover.py --offline --now 2026-11-30        # new markets and bursts as of a past day
 
+If the --events file doesn't exist, the script stops before downloading and
+says so.
+
 Writes pm_report.txt and pm_markets.csv; caches pm_data/markets.json,
 pm_data/snapshots.csv (one row per market per day, so attention can later
 be judged against each market's own history) and pm_data/last_run.json.
@@ -678,6 +681,8 @@ def main():
     ap.add_argument("--kalshi-pages", type=int, default=200, help="max pages of open Kalshi events")
     ap.add_argument("--now", help="report as of this UTC date or time (for looking back)")
     a = ap.parse_args()
+    if a.events and not os.path.isfile(a.events):
+        sys.exit(f"Events file not found: {a.events!r}. Check the name, or leave out --events. Nothing was downloaded.")
 
     now = parse_ts(a.now) if a.now else datetime.now(timezone.utc).replace(microsecond=0)
     if a.now and len(a.now) <= 10:
