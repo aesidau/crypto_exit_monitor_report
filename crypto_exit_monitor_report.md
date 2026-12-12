@@ -1,6 +1,6 @@
 # Can market data reveal a secret break in crypto's signature algorithms?
 
-*An experiment in detecting early "exits" from vulnerable cryptography, using free public data. Coin data to 9 December 2026; prediction-market data to 22:56 UTC on 10 December 2026.*
+*An experiment in detecting early "exits" from vulnerable cryptography, using free public data. Coin data to 11 December 2026; prediction-market data to 11:12 UTC on 12 December 2026.*
 
 ## Summary
 
@@ -415,7 +415,7 @@ It writes `pm_report.txt` and `pm_markets.csv`, and caches `pm_data/`. It was te
 
 ### December 2026: the US statement, the dormant-coin moves and the labs' confirmation
 
-Checked on 3 December; timeline corrected and 3–4 December data added on 5 December. Prediction-market data to 01:11 UTC on 5 December (daily `pm_discover.py` runs and Polymarket's hourly prices). Coin data to 4 December (5 December runs; Bitcoin's and Ethereum's 4 December exchange flows from the 09:38 UTC run). 5 December added on 6 December. 6–7 December and the New York Times report added on 8 December. 8–10 December and the congressional briefings added on 11 December: coin data to 9 December, prediction-market data to 22:56 UTC on 10 December.
+Checked on 3 December; timeline corrected and 3–4 December data added on 5 December. Prediction-market data to 01:11 UTC on 5 December (daily `pm_discover.py` runs and Polymarket's hourly prices). Coin data to 4 December (5 December runs; Bitcoin's and Ethereum's 4 December exchange flows from the 09:38 UTC run). 5 December added on 6 December. 6–7 December and the New York Times report added on 8 December. 8–10 December and the congressional briefings added on 11 December. 10–12 December and Upbit's cold-wallet migration added on 12 December: coin data to 11 December, prediction-market data to 11:12 UTC on 12 December (one request to each platform failed).
 
 **What happened (UTC):**
 
@@ -446,6 +446,7 @@ Checked on 3 December; timeline corrected and 3–4 December data added on 5 Dec
 | 7 Dec (US time; earliest coverage found 00:10 UTC on 8 Dec) | **The New York Times**, citing sources, reports that Anthropic found a weakness in elliptic-curve cryptography in October and OpenAI essentially replicated it in November; that the NSA asked the companies to keep the work in small teams; and, per Gizmodo's summary, that the attack doesn't need a quantum computer. Not confirmed by the labs, which have named no algorithm or date. |
 | 6 Dec (time not found) | Reuters reports that the NSA is weighing restrictions on AI labs' cryptography research. The NSA hasn't said whether it has asked labs to pause or narrow such work. |
 | **9 Dec (Wednesday; time not found)** | **Classified closed briefing** by OpenAI and Anthropic to the House Homeland Security Committee, requested by Democratic members James Walkinshaw and Bennie Thompson; no administration officials attended. Walkinshaw said it contained nothing inconsistent with public reporting. Members then asked CISA, NIST, ODNI and the White House cyber office for briefings, and the chairman, Andrew Garbarino, said he would welcome one from the NSA. Members of the Senate Intelligence Committee and the ranking Democrat on Senate Homeland Security said they had not yet been briefed; Mark Warner, the Intelligence Committee's incoming chairman, wants a full-committee briefing. |
+| 10 Dec, by 07:40 | **Upbit**, South Korea's largest exchange, completes a migration of the Bitcoin it holds for customers to new cold-wallet addresses, which it calls a pre-emptive step for changes in the cryptographic environment (notice at 16:40 Seoul time). On-chain reports put it at about 199,000 BTC in 12 new wallets (another report says 24,000 BTC). One report says the new addresses are SegWit (P2WPKH), which keep the public key hidden until the coins are spent: a type 1 defence by an institution. Upbit also warns of scammers telling users to move coins to a "quantum safe wallet". |
 | 10 Dec, 15:00 | Public hearing of the House Homeland Security cybersecurity subcommittee, "Not If, But When: Frontier AI, Encryption Risks, and America's Readiness for a Major Incident" (announced 3 Dec). No AI-lab witnesses. |
 
 Release times are the first Hacker News submission of each (the advisory at 15:52:27 UTC, the joint statement at 16:02:38, the companies' statement from anthropic.com at 03:19:43), and X post times decoded from post IDs. nsa.gov gives no times.
@@ -552,6 +553,7 @@ Each closed briefing puts non-public information in the hands of a new group, th
 - **The lattice result** (separate, published 30 November): the Lattice Frontier Workshop's participants from 16–17 November, and Charles Hoskinson before publication.
 - **The House Homeland Security Committee:** a classified briefing on 9 December. One member said it held nothing inconsistent with public reporting, but members now presumably know more than the public about what was found.
 - **Still to come:** the Senate Intelligence Committee (members say they haven't been briefed; its incoming chairman wants a full-committee briefing), Senate Homeland Security, and further agency briefings to Congress.
+- **Acting on what is public:** institutions are now moving on the public warnings. Upbit moved its customers' Bitcoin to new cold wallets on 10 December, citing the changing cryptographic environment. That is a type 1 defence, announced openly, after the warnings: not a sign of advance knowledge.
 
 For the monitor, each briefing starts a window in which a new group knows more than the public. The days after 9 December show nothing: secp256k1 −1.3 on 9 December, Ethereum ahead of the market, and the coins without elliptic curves cooling. Later briefings should be added to the timeline when their dates are known, and the following days checked; they should stay out of `events.csv`. Trading by briefed officials would show only in individual disclosures, which this project doesn't use: it works with aggregate data only.
 
@@ -559,12 +561,19 @@ For the monitor, each briefing starts a window in which a new group knows more t
 - **Coin data:** quiet. Family scores 0.7 and −1.3, no new episodes; the elliptic-curve market −0.2% and +1.8%. The coins without elliptic curves cooled (one-day −1.4 and −2.0; 14-day down to 3.6 from 6.0). Bitcoin's 14-day deposit score stays at 3.1, left over from 3–5 December; Bitcoin has left exchanges on net since 6 December.
 - **Prediction markets** (22:56 UTC on 10 December): "revealed as an elliptic-curve weakness" fell to 47.5% (63.5% on 8 December; no cause found), "quantum" to 6.5%. "Details published by 31 Dec 2026" rose to 46.5% (12.5%). "secp256k1 broken by end-2027" fell to 28.5% (42.5%). An Ethereum quantum-resistant upgrade by end-2027 rose to 73.5%, against 38.5% for Solana and 27.5% for Bitcoin. The Congress-hearing markets resolved Yes. No new markets since 01:04 UTC on 8 December.
 
+**10–12 December, briefly:**
+- **Record Bitcoin "withdrawals" from Upbit's migration.** Coin Metrics shows a net 206,000 BTC off exchanges on 10 December and 187,000 on 11 December; the previous record was 52,000 (November 2022). Its count of Bitcoin on exchanges fell from 2.75 million to 2.39 million. Coin Metrics recognises exchange wallets by known addresses, so coins moved to new, unlabelled addresses look as if they have left. The two-day total (about 393,000 BTC) is about twice the larger figure reported for Upbit, so other exchanges may have rotated wallets too; not checked. Bitcoin's 14-day withdrawal score reached 18.7 and will stay inflated for about two weeks (see Limitations).
+- **Prices:** the elliptic-curve market fell 4.0% on 10 December, with Bitcoin 3.8% below the market and Ethereum flat (Bitcoin-against-Ethereum one-day score 3.8). The same day as Upbit's large transfers; daily data can't show whether they were the cause. A new Bitcoin-against-Ethereum 14-day episode on 11 December (score 4.4) is rated weak only because the withdrawal score, inflated by Upbit, counts against it. Family scores stayed quiet (0.5 and 0.7).
+- **Elsewhere:** Ethereum moved the other way, a net 67,000 and 110,000 ETH onto exchanges (cause not found). QRL shows a 14-day inflow episode (6.4) from steady buying on little volume.
+- **Prediction markets** (11:12 UTC on 12 December): "classical" 76.5% and "elliptic-curve weakness" 53%; "details published by 31 Dec 2026" back to 20.5%. A Bitcoin quantum-resistant upgrade in 2026 0.4% (on US$53,000 traded in a day); "BIP-360 merged by end-2027" 37.5% (from 57%), against 80.5% for Ethereum's upgrade by end-2027. No new markets since 8 December.
+
 ## 5. Limitations
 
 - **The all-curve test needs the coins without elliptic curves to be bought.** If holders leave elliptic-curve coins for cash or stablecoins, and the post-quantum coins fall with the rest of crypto, an elliptic-curve break looks exactly like an ordinary crash. The post-quantum coins are also too small and noisy for merely holding steady to count. Before late 2025 there's no price data for them at all.
 
 - **A break of every elliptic curve at once is hard to see.** The family comparison detects money leaving one curve family for another. If both 256-bit families are affected, it cancels out, leaving only the destination watch and Bitcoin's and Ethereum's exchange flows (see "December 2026").
 - **Small actors are mostly invisible.** Crypto trades tens of billions of dollars a day. A few people moving even large personal holdings will not stand out from normal market swings. The calibrated monitor can only rule out large, broad exits. The New York Times reports that the NSA asked Anthropic and OpenAI to keep their elliptic-curve work in small teams, which is exactly this case.
+- **Exchange wallet migrations look like withdrawals.** Coin Metrics' exchange flows depend on its labels for exchange addresses. When an exchange moves coins to new addresses, as Upbit did on 10 December, the move shows as a huge withdrawal until the new addresses are labelled. That inflates the withdrawal scores for about two weeks, and the "withdrawals up: looks like type 1" check then counts against any real exit, lowering its rating. Until this is handled in the code, read flow-based support and objections from 10 to about 24 December with care.
 - **Silent exits:**
   - moving to cash, gold or other traditional assets leaves no trace in crypto data;
   - exits into stablecoins on Ethereum or Tron stay on secp256k1, so they don't register as leaving it;
@@ -595,8 +604,15 @@ For the monitor, each briefing starts a window in which a new group knows more t
 10. **Look for a free daily count of long-dormant coins moving**. Coin Metrics' free tier has no active-supply or dormancy metrics (checked against `coinmetrics_catalog.csv` on 3 December), so another source is needed, as an aggregate signal of type 1 defensive moves (no tracking of individual wallets).
 11. **Re-examine the private window (October to 1 December)** now that the New York Times has dated it: find the date of Anthropic's October discovery if it becomes public, and set it against the early-October run in coins without elliptic curves; check whether the 29 October withdrawal spike was one exchange moving coins between its own wallets (an aggregate per-exchange figure, if a free source has one, not individual wallets); and look again at Abelian's October buying.
 12. **Track closed briefings.** Record the date of each new briefing (Senate Intelligence, Senate Homeland Security, agencies to Congress) in the December timeline and check the following days for moves that come before public detail. Keep briefing dates out of `events.csv`.
+13. **Exchange wallet migrations.** Check whether exchanges other than Upbit rotated cold wallets on 10–11 December, and watch for Coin Metrics relabelling the new addresses. A list of known migration days, left out of the flow scores, was considered on 12 December and deferred.
 
 ## Sources
+
+Added 12 December (Upbit's migration and 10–12 December data):
+- Cryptonews, Upbit moved its Bitcoin to new cold wallets, then warned about "quantum" scams (notice at 16:40 Seoul time, 10 Dec 2026): https://cryptonews.net/news/security/33884836/
+- The BSCN Debrief, about 199,000 BTC into 12 new cold wallets (10 Dec 2026): https://paragraph.com/@bscnalpha/upbit-shifts-roughly-199000-btc-into-12-fresh-cold-wallets
+- KuCoin News (Odaily), 24,000 BTC moved to a new cold wallet (10 Dec 2026): https://www.kucoin.com/news/flash/upbit-completes-btc-cold-wallet-migration-amid-cryptographic-environment-changes
+- No Smoke Sport, consolidation into SegWit (P2WPKH) addresses (11 Dec 2026): https://nosmokesport.com/crypto-news/upbit-bitcoin-quantum-fears-cold-wallets/
 
 Added 11 December (briefings and 8–10 December data):
 - Nextgov/FCW, "Classified briefing prompts lawmakers to back faster shift to quantum-resistant encryption" (10 Dec 2026): https://www.nextgov.com/cybersecurity/2026/12/classified-briefing-prompts-lawmakers-back-faster-shift-quantum-resistant-encryption/417702/ (read via its republication at https://malware.news/t/classified-briefing-prompts-lawmakers-to-back-faster-shift-to-quantum-resistant-encryption/128172)
