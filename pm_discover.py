@@ -96,7 +96,8 @@ TOPICS = {
                       r"|hash function|\bcirg\b|code[- ]?break"
                       r"|\b(crack|cracks|cracked|cracking|break|breaks|broke|broken)\b.{0,30}\b(encryption|cryptography|keys?)\b",
     "ai_math": r"\bp ?(vs\.?|versus|=|!=|≠) ?np\b|millennium prize|riemann|navier|yang[- ]mills"
-               r"|hodge conjecture|swinnerton|erd(o|ő|ö)s",
+               # "Erdős" alone also matches people (a chess player, Viktor Erdős): require "problem"
+               r"|hodge conjecture|swinnerton|erd(o|ő|ö)s(['’]s)? (problems?|conjectures?)",
 }
 TOPIC_RE = {k: re.compile(v, re.I) for k, v in TOPICS.items()}
 # Polymarket's 5-minute crypto price series; "what will X say" mention markets; company earnings
