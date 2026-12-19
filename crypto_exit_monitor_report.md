@@ -117,7 +117,7 @@ python3 cm_monitor.py --offline --calibrate --events events.csv   # one-off cali
 python3 cm_monitor.py --events events.csv --dest-window 2026-09-28:2026-10-08   # compare all destination coins over a span
 ```
 
-It writes `cm_report.txt`, `cm_episodes.csv`, `cm_scores.csv` and `cm_dest_scores.csv`, plus a chart if matplotlib is installed. Run it daily with cron or Task Scheduler.
+It prints a short brief (added 19 December), also written to `cm_report.txt`: data status, what changed since the last download run, the last 7 days of one-day scores with Bitcoin's and Ethereum's net exchange flows, 14-day scores of 3 or more, and open episodes. The full report goes to `cm_report_full.txt` (`--full` prints it). It also writes `cm_episodes.csv`, `cm_scores.csv` and `cm_dest_scores.csv`, plus a chart if matplotlib is installed. Run it daily with cron or Task Scheduler.
 
 ### Validation
 
@@ -408,7 +408,7 @@ python3 pm_discover.py --events events.csv              # daily
 python3 pm_discover.py --offline --now 2026-11-30       # new markets and bursts as of a past day
 ```
 
-It writes `pm_report.txt` and `pm_markets.csv`, and caches `pm_data/`. It was tested on mocked API responses with planted new markets and spikes, then run live twice on 1 December (results above).
+It prints a short brief (added 19 December), also written to `pm_report.txt`: new markets since the previous download, one line per event; a watchlist of key markets from `pm_watchlist.csv` with the change since the previous download; the busiest attention markets with at least US$5,000 traded; and any burst this week. The full report goes to `pm_report_full.txt` (`--full` prints it). It also writes `pm_markets.csv`, and caches `pm_data/`. It was tested on mocked API responses with planted new markets and spikes, then run live twice on 1 December (results above).
 - **First run (11:27 UTC):** it found 170 markets, 17 of which were false matches, such as sports listings that use "RSA" for South Africa, a company called AES, and earnings-call "mention" markets. Its Polymarket topic listings failed with HTTP 406.
 - **Fixes:** the topic patterns were tightened, and markets already in the cache are re-checked against them on every run. Requests that get a 406 are retried with different headers.
 - **Second run (11:36 UTC):** the topic listings worked, and 867 Polymarket events were checked, against 453. It found 156 markets in 50 events, with no false matches. It added Polymarket's "polynomial-time classical factoring algorithm" market (created 01:18 UTC, 1 Dec), which the first run had missed.

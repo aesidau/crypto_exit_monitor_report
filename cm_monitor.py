@@ -79,6 +79,13 @@ thresholds together until that baseline produces about one episode a year
 Events are ignored while calibrating, so the result is not tuned to news
 you already know about. Re-calibrate occasionally (e.g. every few months).
 
+Output: a short brief is printed and written to cm_report.txt: data status, what changed
+since the last download run (new, extended or re-rated episodes, new watch-level days, a big
+change in the coins without elliptic curves), the last 7 days of one-day scores with Bitcoin's
+and Ethereum's net exchange flows, 14-day scores of 3 or more, and open episodes. The full
+report goes to cm_report_full.txt (--full prints it). The brief's memory of the last run is
+cm_data/cm_brief_state.json, updated only by runs that download (not --offline).
+
 Data is cached in ./cm_data, so later runs only download new days. Run it
 daily (cron on Mac/Linux, Task Scheduler on Windows) and read cm_report.txt.
 events.csv has columns: date,label[,scope]. The optional scope says which
@@ -130,6 +137,9 @@ Z_FLOW = 3.0                      # exchange deposits/withdrawals: supporting le
 Z_EC_DROP = 4.0                   # all-curve test: one-day fall of the elliptic-curve market (robust z)
 Z_EC_DROP_14 = 3.0                # ... and the 14-day fall (14-day sums are smoother, so a lower bar)
 Z_BTC = 4.0                       # Bitcoin against Ethereum: one-day or 14-day robust z, Bitcoin-led
+# Display only (doesn't change any score or rating): from this date exchanges were moving their own
+# Bitcoin to new cold-wallet addresses, which Coin Metrics counts as huge withdrawals and deposits.
+FLOW_CAUTION = ("2026-12-10", "exchanges moving cold wallets (Upbit, Binance, Coinbase, Bitget)")
 WATCH_LEVEL = 5.0                 # list family and single-coin exit scores from here (below the episode thresholds)
 Z_NONEC = 2.0                     # coins with no elliptic curves held up (or fell) beyond their beta
 BREADTH = 0.6                     # share of a family's coins that must lag
@@ -354,7 +364,7 @@ def dest_relative(data_dir, days, market):
     return out
 
 
-def dest_analyse(data_dir, days, market, exit_z, th, explained, windows=()):
+def dest_analyse(data_dir, days, market, exit_z, th, explained, windows=(), info=None):
     """Inflows into post-quantum coins, relative to the crypto market."""
     idx = {d: i for i, d in enumerate(days)}
     rows, eps, table = [], [], {}
@@ -506,6 +516,8 @@ def dest_analyse(data_dir, days, market, exit_z, th, explained, windows=()):
         L.append("  * = crude excess return (coin minus market median, beta 1): too little history for a beta.")
     L.append("  Daily scores: cm_dest_scores.csv (excess_return_pct = move beyond the market that day).")
     L.append("  Note: free CoinGecko history covers the last 365 days; the cache grows from there.")
+    if info is not None:
+        info["episodes"] = merged
     return L
 
 
@@ -591,7 +603,7 @@ def fmt(z):
 # ------------------------------------------------------------------ analysis
 
 def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
-            calib_end="2026-05-15", target=1.0, dest_windows=()):
+            calib_end="2026-05-15", target=1.0, dest_windows=(), full=False, save_state=True):
     raw = {a: load_cache(data_dir, a) for a in ASSETS}
     raw = {a: d for a, d in raw.items() if d}
     if not raw:
@@ -966,6 +978,8 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
     if missing:
         L.append(f"No data for: {', '.join(missing)}")
     L.append(f"Thresholds: {calib_note}.")
+    if newest >= FLOW_CAUTION[0]:
+        L.append(f"Caution: exchange flows unreliable since {FLOW_CAUTION[0]}: {FLOW_CAUTION[1]}.")
     L += ["", "Exit scores, last 7 days. Positive = money leaving that group relative to the others;",
           f"one-day {th['sharp']:.1f}+ or {GRADUAL_DAYS}-day {th['gradual']:.1f}+ is abnormal "
           f"({th['gradual_sup']:.1f}+ with supporting signals). Family scores mirror each other.", ""]
@@ -1088,14 +1102,125 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
         L += ["  " + x for x in describe(e)]
     if len(btc_episodes) > len(b_live):
         L.append(f"  {len(btc_episodes) - len(b_live)} more overlap events.csv (see cm_episodes.csv, who = btc).")
-    L += dest_analyse(data_dir, days, market, exit_z, th, explained["dest"], dest_windows)
+    dinfo = {}
+    L += dest_analyse(data_dir, days, market, exit_z, th, explained["dest"], dest_windows, info=dinfo)
     L += ["", "STRONG = price exit plus two supporting signals and nothing against.",
-          "Files: cm_report.txt, cm_episodes.csv, cm_scores.csv" +
-          (", cm_chart.png" if _chart(days, exit_z, out_prefix, th) else "")]
+          f"Files: {out_prefix}_report.txt (brief), {out_prefix}_report_full.txt, {out_prefix}_episodes.csv, "
+          f"{out_prefix}_scores.csv" + (f", {out_prefix}_chart.png" if _chart(days, exit_z, out_prefix, th) else "")]
     report = "\n".join(L)
-    with open(f"{out_prefix}_report.txt", "w") as fh:
+    with open(f"{out_prefix}_report_full.txt", "w") as fh:
         fh.write(report + "\n")
-    print(report)
+
+    # ---- brief: what changed since the last download run, and the last week at a glance
+    state_file = os.path.join(data_dir, f"{out_prefix}_brief_state.json")
+    prev = None
+    if os.path.exists(state_file):
+        with open(state_file) as fh:
+            prev = json.load(fh)
+    live_all = ([e for e in episodes if not e["explained_by"]] + [e for e in ec_episodes if not e["explained_by"]]
+                + [e for e in btc_episodes if not e["explained_by"]])
+    dest_eps = dinfo.get("episodes", [])
+    cur = {"episodes": {f"{e['who']}|{e['start']}": {"end": e["end"], "strength": e["strength"],
+                                                      "peak": round(-e["peak_z"], 1)} for e in live_all},
+           "dest": {f"{m['sym']}|{m['start']}": {"end": m["end"], "peak": round(m["z"], 1)} for m in dest_eps},
+           "watch": sorted(f"{k}|{days[i]}" for i in range(n) if days[i] >= recent_cut for k, _, _ in watch_hits(i)),
+           "nonec14": None if nz14[-1] is None else round(nz14[-1], 1)}
+    flows_to = max([d for d in days if raw.get("btc", {}).get(d, {}).get("FlowInExNtv")
+                    and raw.get("btc", {}).get(d, {}).get("FlowOutExNtv")], default="-")
+    n_ok = sum(1 for a in raw if raw[a].get(newest, {}).get("PriceUSD"))
+    B = [f"Exit monitor: data to {newest} ({n_ok}/{len(ASSETS)} coins priced that day; "
+         f"BTC/ETH exchange flows to {flows_to})" + (f". Stale: {', '.join(stale)}" if stale else "")]
+    if missing:
+        B.append(f"No data for: {', '.join(missing)}")
+    if newest >= FLOW_CAUTION[0]:
+        B.append(f"Caution: exchange flows unreliable since {FLOW_CAUTION[0]}: {FLOW_CAUTION[1]}. "
+                 "Flow-based support and objections may be wrong.")
+    B.append("")
+    if not prev:
+        B.append("Changes since last run: no saved state yet; changes are listed from the next download run.")
+    else:
+        B.append(f"Changes since last run (data to {prev.get('data_to')}):")
+        ch = []
+        for k, e in cur["episodes"].items():
+            who, start = k.split("|")
+            old = prev.get("episodes", {}).get(k)
+            nm = names.get(who, who)
+            if not old:
+                ch.append(f"  new episode: [{e['strength'].upper()}] {nm}, from {start}, peak {e['peak']}")
+            else:
+                if e["end"] != old["end"]:
+                    ch.append(f"  episode extended: {nm} (from {start}) now to {e['end']}, peak {e['peak']}")
+                if e["strength"] != old["strength"]:
+                    ch.append(f"  rating changed: {nm} (from {start}) {old['strength']} -> {e['strength']}")
+        for k, m in cur["dest"].items():
+            sym, start = k.split("|")
+            old = prev.get("dest", {}).get(k)
+            if not old:
+                ch.append(f"  new inflow episode: {sym}, from {start}, peak {m['peak']}")
+            elif m["end"] != old["end"]:
+                ch.append(f"  inflow episode extended: {sym} (from {start}) now to {m['end']}")
+        for w in cur["watch"]:
+            if w not in prev.get("watch", []):
+                k, d = w.split("|")
+                ch.append(f"  new watch-level day: {k} on {d}")
+        a_, b_ = prev.get("nonec14"), cur["nonec14"]
+        if a_ is not None and b_ is not None and (abs(b_ - a_) >= 2 or (a_ < 3) != (b_ < 3)):
+            ch.append(f"  coins without elliptic curves, {GRADUAL_DAYS}-day score: {a_} -> {b_}")
+        B += ch or ["  none"]
+
+    def cell(v, w=7, dp=1):
+        return f"{v:{w}.{dp}f}" if v is not None else f"{'-':>{w}}"
+
+    def neg(z):
+        return None if z is None else -z
+    fin = {a: series(a, "FlowInExNtv") for a in ("btc", "eth")}
+    fout = {a: series(a, "FlowOutExNtv") for a in ("btc", "eth")}
+    B += ["", "Last 7 days (one-day scores; secp-Ed = secp256k1 lagging Ed25519; "
+              "net = coins moved onto exchanges, negative = off)",
+          f"  {'day':10} {'secp-Ed':>7} {'ETH':>6} {'XRP':>6} {'EC mkt':>7} {'EC drop':>7} {'non-EC':>7} "
+          f"{'BTC-ETH':>7} {'BTC net':>10} {'ETH net':>10}"]
+    for i in range(max(0, n - 7), n):
+        nets = []
+        for a in ("btc", "eth"):
+            x, y = fin[a][i], fout[a][i]
+            nets.append(f"{x - y:+10,.0f}" if None not in (x, y) else f"{'-':>10}")
+        mk = f"{100 * (math.exp(market[i]) - 1):+6.1f}%" if market[i] is not None else f"{'-':>7}"
+        B.append(f"  {days[i]} {cell(neg(exit_z['secp256k1'][0][i]))} {cell(neg(exit_z['eth'][0][i]), 6)} "
+                 f"{cell(neg(exit_z['xrp'][0][i]), 6)} {mk} {cell(neg(ec_z1[i]))} {cell(nz1[i])} "
+                 f"{cell(neg(b1[i]))} {nets[0]} {nets[1]}")
+    last14 = [("secp-Ed", neg(exit_z["secp256k1"][1][-1])), ("ETH", neg(exit_z["eth"][1][-1])),
+              ("XRP", neg(exit_z["xrp"][1][-1])), ("EC drop", neg(ec_z14[-1])), ("non-EC", nz14[-1]),
+              ("BTC-ETH", neg(b14[-1]))]
+    hi = [f"{k} {v:.1f}" for k, v in last14 if v is not None and abs(v) >= 3]
+    B.append(f"{GRADUAL_DAYS}-day scores of 3+ (either sign) on {newest}: " + ("; ".join(hi) if hi else "none"))
+
+    open_eps = sorted([e for e in live_all if e["end"] >= recent_cut], key=lambda e: e["end"], reverse=True)
+    open_dest = [m for m in dest_eps if m["end"] >= recent_cut]
+    B += ["", f"Open episodes (ending in the last 30 days): {len(open_eps) + len(open_dest)}"]
+    for e in open_eps:
+        span = e["start"] if e["start"] == e["end"] else f"{e['start']} to {e['end']}"
+        B.append(f"  [{e['strength'].upper()}] {span}: {names.get(e['who'], e['who'])}, peak {-e['peak_z']:.1f}"
+                 + ("; against: " + e["against"].split(" (z")[0] if e["against"] else ""))
+    for m in open_dest:
+        span = m["start"] if m["start"] == m["end"] else f"{m['start']} to {m['end']}"
+        B.append(f"  {span}: {m['kind']} inflow into {m['sym']}, peak {m['z']:.1f}")
+    older = [e for e in live_all if e["end"] < recent_cut]
+    counts = {}
+    for e in older:
+        g = "family/coin" if e["who"] in FAMILIES or e["who"] in WATCH else e["who"]
+        counts[g] = counts.get(g, 0) + 1
+    older_dest = len(dest_eps) - len(open_dest)
+    hist_txt = ", ".join(f"{v} {({'ec': 'all-curve', 'btc': 'Bitcoin-vs-Ethereum'}).get(k, k)}"
+                         for k, v in sorted(counts.items()))
+    B.append(f"Earlier: {hist_txt or 'none'}; {older_dest} inflow episodes. "
+             f"Details in {out_prefix}_report_full.txt.")
+    brief = "\n".join(B)
+    with open(f"{out_prefix}_report.txt", "w") as fh:
+        fh.write(brief + "\n")
+    if save_state:
+        with open(state_file, "w") as fh:
+            json.dump({**cur, "data_to": newest}, fh, indent=1)
+    print(report if (full or dest_windows) else brief)
 
 
 def _chart(days, exit_z, out_prefix, th):
@@ -1142,6 +1267,8 @@ def main():
     ap.add_argument("--dest-window", action="append", default=[], metavar="START:END",
                     help="compare all destination coins day by day over this span, "
                          "e.g. 2026-09-28:2026-10-08 (repeatable)")
+    ap.add_argument("--full", action="store_true",
+                    help="print the full report (it is always written to cm_report_full.txt)")
     a = ap.parse_args()
     if a.events and not os.path.isfile(a.events):
         sys.exit(f"Events file not found: {a.events!r}. Check the name, or leave out --events. Nothing was downloaded.")
@@ -1158,7 +1285,7 @@ def main():
         print("Updating post-quantum coins from CoinGecko (slow without a key: ~13 s per call) ...")
         update_dest(a.data, a.cg_key)
     analyse(a.data, a.events, calibrate=a.calibrate, calib_end=a.calib_end, target=a.target,
-            dest_windows=windows)
+            dest_windows=windows, full=a.full, save_state=not a.offline)
 
 
 if __name__ == "__main__":

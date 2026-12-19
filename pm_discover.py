@@ -36,7 +36,14 @@ Usage (Python 3.8+, standard library only):
 If the --events file doesn't exist, the script stops before downloading and
 says so.
 
-Writes pm_report.txt and pm_markets.csv; caches pm_data/markets.json,
+Prints a short brief (also written to pm_report.txt): new markets since the previous
+download, one line per event; a watchlist of key markets from pm_watchlist.csv with the
+change since the previous download; the busiest attention markets with real money in
+them; and any burst this week. The full report goes to pm_report_full.txt (--full prints
+it). pm_watchlist.csv has columns label,platform,match: a market is found by looking for
+the match text in its question, case ignored (platform blank = either).
+
+Writes pm_report.txt, pm_report_full.txt and pm_markets.csv; caches pm_data/markets.json,
 pm_data/snapshots.csv (one row per market per day, so attention can later
 be judged against each market's own history) and pm_data/last_run.json.
 
@@ -118,6 +125,8 @@ SPIKE_MULT = 5.0       # 24h volume at least this multiple of the market's usual
 SPIKE_MIN_VOL = 1000.0
 MOVE_POINTS = 0.10     # one-day price move that counts as attention
 MOVE_MIN_VOL = 100.0
+BRIEF_ATTENTION = 8       # the brief lists at most this many attention markets...
+BRIEF_MIN_VOLUME = 5000.0 # ...with at least this much traded in total (tiny markets are noise)
 
 
 # ---------- helpers ----------
@@ -441,8 +450,9 @@ def retag(cat):
 
 
 def save_run(d, now, status):
+    prev = load_run(d).get("time")
     with open(os.path.join(d, "last_run.json"), "w", encoding="utf-8") as fh:
-        json.dump({"time": iso(now), "status": status}, fh, indent=1)
+        json.dump({"time": iso(now), "prev_time": prev, "status": status}, fh, indent=1)
 
 
 def load_run(d):
@@ -517,16 +527,176 @@ def week_start(d):
     return d - timedelta(days=d.weekday())
 
 
+def weekly_bursts(recs, now, n_weeks=12):
+    """New events per topic per week, and the weeks that count as bursts."""
+    first = {}
+    for r in recs:
+        if not r["_created"]:
+            continue
+        for t in r["topics"].split(";"):
+            k = (r["platform"], r["event_id"], t)
+            if k not in first or r["_created"] < first[k]:
+                first[k] = r["_created"]
+    counts = {}
+    for (_, _, t), dt in first.items():
+        if dt <= now:
+            counts[(t, week_start(dt.date()))] = counts.get((t, week_start(dt.date())), 0) + 1
+    this_week = week_start(now.date())
+    weeks = [this_week - timedelta(weeks=i) for i in range(n_weeks - 1, -1, -1)]
+    bursts = []
+    for w in weeks:
+        for t in TOPICS:
+            c = counts.get((t, w), 0)
+            base = [counts.get((t, w - timedelta(weeks=i)), 0) for i in range(1, BASELINE_WEEKS + 1)]
+            med = statistics.median(base)
+            if c >= BURST_MIN and c > BURST_MULT * med:
+                bursts.append((w, t, c, med))
+    return weeks, counts, bursts
+
+
+def attention(recs, hist, now):
+    """Open, freshly downloaded markets with a volume spike or a big one-day price move."""
+    today = now.date()
+    att = []
+    for r in recs:
+        if r.get("closed") or r["_stale"]:
+            continue
+        reasons = []
+        v, v24, ch = r.get("volume"), r.get("volume_24h"), r.get("change_1d")
+        if v is not None and v24 is not None and r["_created"]:
+            age = max((now - r["_created"]).total_seconds() / 86400, 1.0)
+            usual = max(v - v24, 0.0) / max(age - 1, 1.0)
+            if v24 >= SPIKE_MIN_VOL and age >= 3 and v24 >= SPIKE_MULT * max(usual, 1.0):
+                reasons.append(f"24h volume {money(v24)} vs usual {money(usual)}/day")
+        h = [x for x in hist.get(r["key"], []) if x[0] < today.isoformat() and x[1] is not None]
+        if v24 is not None and len(h) >= 7:
+            med = statistics.median(x[1] for x in h[-30:])
+            if v24 >= SPIKE_MIN_VOL and v24 >= SPIKE_MULT * max(med, 1.0):
+                reasons.append(f"24h volume {money(v24)} vs median {money(med)} in {len(h[-30:])} snapshots")
+        if ch is not None and abs(ch) >= MOVE_POINTS and (v24 or 0) >= MOVE_MIN_VOL:
+            reasons.append(f"price moved {100 * ch:+.1f} points in a day")
+        if reasons:
+            att.append((r, reasons))
+    att.sort(key=lambda x: -(x[0].get("volume_24h") or 0))
+    return att
+
+
+def _prepare(recs, run):
+    run_time = (run or {}).get("time") or ""
+    for r in recs:
+        r["_created"] = parse_ts(r.get("created"))
+        # not refreshed by the latest download: its prices and volumes are old
+        r["_stale"] = bool(run_time) and (r.get("last_seen") or "") < run_time
+
+
+def _cleanup(recs):
+    for r in recs:
+        r.pop("_created", None)
+        r.pop("_stale", None)
+
+
+def _status_lines(run):
+    status = (run or {}).get("status") or {}
+    if not status:
+        return []
+    parts = [f"{name} {st['state'].upper()}" + ("" if st["state"] == "ok"
+             else f" ({st['failed']} of {st['requests']} requests failed)") for name, st in status.items()]
+    return [f"Last download {fmt_ts(parse_ts(run.get('time')))} UTC: " + "; ".join(parts) + "."]
+
+
+def load_watchlist(path):
+    """pm_watchlist.csv: label, platform (blank = any), text to find in the market question.
+    Lines starting with # are comments."""
+    if not path or not os.path.exists(path):
+        return None
+    with open(path, newline="", encoding="utf-8") as fh:
+        rows = [ln for ln in fh if ln.strip() and not ln.lstrip().startswith("#")]
+    return [x for x in csv.DictReader(rows) if (x.get("match") or "").strip()]
+
+
+def brief(cat, hist, now, run, watch):
+    """A short daily report: what changed since the previous download."""
+    recs = list(cat.values())
+    _prepare(recs, run)
+    since = parse_ts((run or {}).get("prev_time"))
+    if not since and (run or {}).get("time"):
+        # older last_run.json files don't record the previous download: use the last snapshot day before it
+        cur_day = parse_ts(run["time"]).date().isoformat()
+        days = sorted({x[0] for h in hist.values() for x in h if x[0] < cur_day})
+        since = parse_ts(days[-1]) if days else None
+    B = [f"Prediction markets, as of {fmt_ts(now)} UTC"] + _status_lines(run)
+    if any(st["state"] != "ok" for st in ((run or {}).get("status") or {}).values()):
+        B.append("  Some markets weren't refreshed: their figures are from an earlier download and marked [old].")
+
+    # new markets since the previous download, one line per event
+    B.append("")
+    if since:
+        cut = now - timedelta(days=NEW_DAYS)
+        fresh = [r for r in recs if (r.get("first_seen") or "") > iso(since)
+                 and r["_created"] and r["_created"] >= cut]
+        B.append(f"New markets since the previous download ({fmt_ts(since)} UTC):" + ("" if fresh else " none"))
+        groups = {}
+        for r in fresh:
+            groups.setdefault((r["platform"], r["event_id"] or r["key"]), []).append(r)
+        for (plat, _), rs in sorted(groups.items(), key=lambda kv: min(r["_created"] for r in kv[1])):
+            prices = [r["price"] for r in rs if r.get("price") is not None]
+            pr = (prob(min(prices)) if len(set(prices)) <= 1 else f"{prob(min(prices))}-{prob(max(prices))}") if prices else "-"
+            vol = sum(r.get("volume") or 0 for r in rs)
+            title = (rs[0].get("event_title") or rs[0]["question"])[:90]
+            B.append(f"  {fmt_ts(min(r['_created'] for r in rs))}  {plat:10} [{rs[0]['topics']}] {title}")
+            B.append(f"      {len(rs)} contract{'s' if len(rs) > 1 else ''}, Yes {pr}, volume {money(vol)}")
+    else:
+        B.append("New markets: no earlier download recorded yet.")
+
+    # watchlist
+    B.append("")
+    if watch is None:
+        B.append("Watchlist: none (list markets in pm_watchlist.csv)")
+    else:
+        B.append("Watchlist (Yes price; change since the previous download; 24h volume):")
+        prev_day = since.date().isoformat() if since else None
+        for w in watch:
+            plat, m = (w.get("platform") or "").strip().lower(), w["match"].strip().lower()
+            rs = [r for r in recs if m in (r.get("question") or "").lower() and (not plat or r["platform"] == plat)]
+            label = (w.get("label") or w["match"]).strip()
+            if not rs:
+                B.append(f"  {label[:48]:48}  not found")
+                continue
+            r = max(rs, key=lambda r: r.get("volume") or 0)
+            ch = ""
+            if prev_day:
+                old = [x for x in hist.get(r["key"], []) if x[0] <= prev_day and x[2] is not None]
+                if old and r.get("price") is not None:
+                    ch = f"{100 * (r['price'] - old[-1][2]):+5.1f}"
+            tag = " (closed)" if r.get("closed") else (" [old]" if r["_stale"] else "")
+            B.append(f"  {label[:48]:48} {prob(r.get('price')):>6} {ch:>6}  {money(r.get('volume_24h')):>8}{tag}")
+
+    # attention, filtered to markets with real money in them
+    att = [(r, why) for r, why in attention(recs, hist, now) if (r.get("volume") or 0) >= BRIEF_MIN_VOLUME]
+    B += ["", f"Attention (markets with {money(BRIEF_MIN_VOLUME)}+ traded; top {BRIEF_ATTENTION} by 24h volume):"
+              + ("" if att else " none")]
+    for r, why in att[:BRIEF_ATTENTION]:
+        B.append(f"  {r['platform']:10} {r['question'][:95]}")
+        B.append(f"      Yes {prob(r['price'])}; " + "; ".join(why))
+
+    _, _, bursts = weekly_bursts(recs, now)
+    this_week = week_start(now.date())
+    cur = [b for b in bursts if b[0] == this_week]
+    if cur:
+        B += ["", "Bursts this week: " + "; ".join(f"{t} {c} new events (median {med:g})" for _, t, c, med in cur)]
+    B += ["", "Full report: pm_report_full.txt. A new market or a spike is a reason to look for the rumour",
+          "behind it, not evidence of advance knowledge."]
+    _cleanup(recs)
+    return "\n".join(B) + "\n"
+
+
 def analyse(cat, hist, events, now, new_days=NEW_DAYS, lookback=False, run=None):
     L = []
     today = now.date()
     recs = list(cat.values())
     run = run or {}
     run_time = run.get("time") or ""
-    for r in recs:
-        r["_created"] = parse_ts(r.get("created"))
-        # not refreshed by the latest download: its prices and volumes are old
-        r["_stale"] = bool(run_time) and (r.get("last_seen") or "") < run_time
+    _prepare(recs, run)
     L.append(f"Prediction-market discovery report, as of {fmt_ts(now)} UTC")
     status = run.get("status") or {}
     if status:
@@ -569,33 +739,16 @@ def analyse(cat, hist, events, now, new_days=NEW_DAYS, lookback=False, run=None)
             L.append(f"      {r['url']}")
 
     # 2. Bursts: events (not markets) created per topic per week
-    first = {}
-    for r in recs:
-        if not r["_created"]:
-            continue
-        for t in r["topics"].split(";"):
-            k = (r["platform"], r["event_id"], t)
-            if k not in first or r["_created"] < first[k]:
-                first[k] = r["_created"]
-    counts = {}
-    for (_, _, t), dt in first.items():
-        if dt <= now:
-            counts[(t, week_start(dt.date()))] = counts.get((t, week_start(dt.date())), 0) + 1
-    this_week = week_start(today)
-    weeks = [this_week - timedelta(weeks=i) for i in range(11, -1, -1)]
+    weeks, counts, bursts = weekly_bursts(recs, now)
+    flagged = {(w, t) for w, t, _, _ in bursts}
     L += ["", "2. NEW EVENTS PER WEEK, by topic (weeks start Monday; * = burst: "
               f">= {BURST_MIN} and > {BURST_MULT:g}x the topic's median week over the prior {BASELINE_WEEKS} weeks)"]
     L.append("   week of     " + "".join(f"{t[:12]:>13}" for t in TOPICS))
-    bursts = []
     for w in weeks:
         cells = []
         for t in TOPICS:
             c = counts.get((t, w), 0)
-            base = [counts.get((t, w - timedelta(weeks=i)), 0) for i in range(1, BASELINE_WEEKS + 1)]
-            med = statistics.median(base)
-            flag = c >= BURST_MIN and c > BURST_MULT * med
-            if flag:
-                bursts.append((w, t, c, med))
+            flag = (w, t) in flagged
             cells.append(f"{(str(c) + ('*' if flag else '')):>13}")
         L.append(f"   {w.isoformat()}  " + "".join(cells))
     if bursts:
@@ -605,34 +758,12 @@ def analyse(cat, hist, events, now, new_days=NEW_DAYS, lookback=False, run=None)
 
     if lookback:
         L += ["", "3-4. Skipped: --now looks back, but prices and volumes in the cache are current ones."]
-        for r in recs:
-            r.pop("_created", None)
-            r.pop("_stale", None)
+        _cleanup(recs)
         return "\n".join(L) + "\n"
 
     # 3. Attention
     L += ["", "3. ATTENTION (open markets)"]
-    att = []
-    for r in recs:
-        if r.get("closed") or r["_stale"]:
-            continue
-        reasons = []
-        v, v24, ch = r.get("volume"), r.get("volume_24h"), r.get("change_1d")
-        if v is not None and v24 is not None and r["_created"]:
-            age = max((now - r["_created"]).total_seconds() / 86400, 1.0)
-            usual = max(v - v24, 0.0) / max(age - 1, 1.0)
-            if v24 >= SPIKE_MIN_VOL and age >= 3 and v24 >= SPIKE_MULT * max(usual, 1.0):
-                reasons.append(f"24h volume {money(v24)} vs usual {money(usual)}/day")
-        h = [x for x in hist.get(r["key"], []) if x[0] < today.isoformat() and x[1] is not None]
-        if v24 is not None and len(h) >= 7:
-            med = statistics.median(x[1] for x in h[-30:])
-            if v24 >= SPIKE_MIN_VOL and v24 >= SPIKE_MULT * max(med, 1.0):
-                reasons.append(f"24h volume {money(v24)} vs median {money(med)} in {len(h[-30:])} snapshots")
-        if ch is not None and abs(ch) >= MOVE_POINTS and (v24 or 0) >= MOVE_MIN_VOL:
-            reasons.append(f"price moved {100 * ch:+.1f} points in a day")
-        if reasons:
-            att.append((r, reasons))
-    att.sort(key=lambda x: -(x[0].get("volume_24h") or 0))
+    att = attention(recs, hist, now)
     if not att:
         L.append("   none")
     for r, reasons in att:
@@ -654,9 +785,7 @@ def analyse(cat, hist, events, now, new_days=NEW_DAYS, lookback=False, run=None)
                      + (f"  [old: {fmt_ts(parse_ts(r.get('last_seen')))}]" if r["_stale"] else ""))
     L += ["", "A new market or a spike is a reason to look for the rumour behind it, not evidence of",
           "advance knowledge. Many markets on these topics are tiny; one trader can move them."]
-    for r in recs:
-        r.pop("_created", None)
-        r.pop("_stale", None)
+    _cleanup(recs)
     return "\n".join(L) + "\n"
 
 
@@ -681,6 +810,10 @@ def main():
     ap.add_argument("--max-pages", type=int, default=5, help="Polymarket pages per search term")
     ap.add_argument("--kalshi-pages", type=int, default=200, help="max pages of open Kalshi events")
     ap.add_argument("--now", help="report as of this UTC date or time (for looking back)")
+    ap.add_argument("--watchlist", default="pm_watchlist.csv",
+                    help="CSV of key markets for the brief (label,platform,match); default pm_watchlist.csv")
+    ap.add_argument("--full", action="store_true",
+                    help="print the full report (it is always written to pm_report_full.txt)")
     a = ap.parse_args()
     if a.events and not os.path.isfile(a.events):
         sys.exit(f"Events file not found: {a.events!r}. Check the name, or leave out --events. Nothing was downloaded.")
@@ -715,12 +848,18 @@ def main():
     if a.now:  # looking back: ignore markets created later
         cat = {k: v for k, v in cat.items() if (parse_ts(v.get("created")) or now) <= now}
     run = load_run(a.data)
-    report = analyse(cat, load_snapshots(a.data), load_events(a.events), now, a.new_days,
-                     lookback=bool(a.now), run=run)
-    with open(f"{a.out_prefix}_report.txt", "w", encoding="utf-8") as fh:
+    hist = load_snapshots(a.data)
+    report = analyse(cat, hist, load_events(a.events), now, a.new_days, lookback=bool(a.now), run=run)
+    with open(f"{a.out_prefix}_report_full.txt", "w", encoding="utf-8") as fh:
         fh.write(report)
     write_csv(cat, f"{a.out_prefix}_markets.csv")
-    print(report)
+    if a.now:   # looking back: the brief compares current prices, so only the full report applies
+        print(report)
+    else:
+        short = brief(cat, hist, now, run, load_watchlist(a.watchlist))
+        with open(f"{a.out_prefix}_report.txt", "w", encoding="utf-8") as fh:
+            fh.write(short)
+        print(report if a.full else short)
     if not a.offline and any(st["state"] != "ok" for st in (run.get("status") or {}).values()):
         sys.exit(2)   # report written, but a download failed: lets cron or a wrapper notice
 

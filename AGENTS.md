@@ -6,9 +6,11 @@ Detect whether people with early knowledge that a signature algorithm has been b
 ## Files
 - `cm_monitor.py`: the monitor (Python 3.8+, standard library only; matplotlib optional).
 - `pm_discover.py`: prediction-market discovery (Polymarket, Kalshi). Logs new markets on cryptography-breaking topics, weekly bursts and attention spikes. Standard library only.
+- `pm_watchlist.csv`: key markets shown in `pm_discover.py`'s brief (`label,platform,match`; the match text is looked for in the market question). Edit it to add or drop markets.
+- Both scripts print a short brief (also in `cm_report.txt` / `pm_report.txt`) of what changed since the last download run; the full reports are in `cm_report_full.txt` / `pm_report_full.txt` (`--full` prints them).
 - `events.csv`: known public events (`date,label,scope`). Used to label episodes. `scope` lists, separated by `;`, which coins an event can explain: `secp256k1`, `Ed25519`, `eth`, `xrp`, `btc` (Bitcoin against Ethereum), `ec` (the all-curve test), `dest`, `families` (all but `dest`) or `all`. Blank means all.
 - `cm_calibration.json`: thresholds from `--calibrate`.
-- Generated, untracked: `cm_data/` (cache), `cm_report.txt`, `cm_scores.csv`, `cm_dest_scores.csv`, `cm_episodes.csv`, `cm_chart.png`, `pm_data/` (cache), `pm_report.txt`, `pm_markets.csv`.
+- Generated, untracked: `cm_data/` (cache), `cm_report.txt`, `cm_scores.csv`, `cm_dest_scores.csv`, `cm_episodes.csv`, `cm_chart.png`, `cm_report_full.txt`, `cm_data/cm_brief_state.json` (the brief's memory), `pm_data/` (cache), `pm_report.txt`, `pm_report_full.txt`, `pm_markets.csv`.
 - other files may also be in the directory but not form part of the project
 
 ## Running

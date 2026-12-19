@@ -1,0 +1,15 @@
+# Key markets for the daily brief. label, platform (blank = either), text to find in the market question (case ignored).
+label,platform,match
+Satoshi moves Bitcoin in 2026,polymarket,Will Satoshi move any Bitcoin in 2026
+Satoshi moves Bitcoin by 2027,kalshi,Will Satoshi move any Bitcoin by 2027
+secp256k1 broken by end-2027,polymarket,"secp256k1 be broken by December 31, 2027"
+Bitcoin's cryptography broken by end-2027,polymarket,"Bitcoin's cryptography be broken by December 31, 2027"
+Briefing was an elliptic-curve weakness,polymarket,revealed as an elliptic-curve weakness
+Briefing was an RSA weakness,polymarket,revealed as an RSA weakness
+Briefing was a classical attack,polymarket,finding revealed as classical
+Briefing details published by end-2026,polymarket,"warning details published by December 31, 2026"
+Bitcoin quantum-safe upgrade by end-2027,polymarket,"Bitcoin quantum-resistant upgrade activated by December 31, 2027"
+Ethereum quantum-safe upgrade by end-2027,polymarket,"Ethereum quantum-resistant signature upgrade activated by December 31, 2027"
+RSA-2048 factored by end-2026,polymarket,"RSA-2048 challenge number be factored by December 31, 2026"
+CIRG second statement by end-2026,polymarket,"CIRG publishes a second statement by December 31, 2026"
+ML-KEM broken by end-2027,polymarket,"ML-KEM be broken by December 31, 2027"
