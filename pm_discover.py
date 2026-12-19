@@ -127,6 +127,7 @@ MOVE_POINTS = 0.10     # one-day price move that counts as attention
 MOVE_MIN_VOL = 100.0
 BRIEF_ATTENTION = 8       # the brief lists at most this many attention markets...
 BRIEF_MIN_VOLUME = 5000.0 # ...with at least this much traded in total (tiny markets are noise)
+WATCH_THIN = 100.0        # watchlist markets with less than this traded in 24 hours are marked thin
 
 
 # ---------- helpers ----------
@@ -653,7 +654,8 @@ def brief(cat, hist, now, run, watch):
     if watch is None:
         B.append("Watchlist: none (list markets in pm_watchlist.csv)")
     else:
-        B.append("Watchlist (Yes price; change since the previous download; 24h volume):")
+        B.append(f"Watchlist (Yes price; change since the previous download; 24h volume; "
+                 f"thin = under {money(WATCH_THIN)} traded in 24h, so the price says little):")
         prev_day = since.date().isoformat() if since else None
         for w in watch:
             plat, m = (w.get("platform") or "").strip().lower(), w["match"].strip().lower()
@@ -669,6 +671,8 @@ def brief(cat, hist, now, run, watch):
                 if old and r.get("price") is not None:
                     ch = f"{100 * (r['price'] - old[-1][2]):+5.1f}"
             tag = " (closed)" if r.get("closed") else (" [old]" if r["_stale"] else "")
+            if not r.get("closed") and r.get("volume_24h") is not None and r["volume_24h"] < WATCH_THIN:
+                tag += " thin"
             B.append(f"  {label[:48]:48} {prob(r.get('price')):>6} {ch:>6}  {money(r.get('volume_24h')):>8}{tag}")
 
     # attention, filtered to markets with real money in them
