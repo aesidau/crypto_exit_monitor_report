@@ -21,17 +21,42 @@ Satoshi move any Bitcoin in 2026?", which pays out if the coins on Satoshi's
 exposed-key addresses move: the first thing an elliptic-curve break would
 put at risk).
 
-Aggregate only: it reads market listings (titles, dates, prices, volumes)
-and never fetches trades, order books or account data. The creator address
-Polymarket includes in market listings is not stored.
+After each download it also:
 
-Free data, no keys: Polymarket Gamma API and Kalshi public API.
+  TIMES THE BIG MOVES  For watchlist and attention markets whose price moved 10
+                points or more since the previous download or in the past day, it finds the minute
+                the move began (the first price a quarter of the way there, and
+                at least 3 points). Kalshi: from its anonymous public trade feed,
+                which also gives the first trade of the window. Polymarket: from
+                its minute price history. Compare each start with the first public
+                trace of the news.
+  WATCHES AI LABS' MATHS REPOSITORIES  Lists pushes, new branches, pull requests
+                and commits since the previous download in the GitHub repositories
+                in pm_repos.csv (repo,label), with UTC times, and counts new stars.
+                A push there can be the first public trace of a lab's result:
+                OpenAI's Birch and Swinnerton-Dyer proof was committed to
+                openai/math 42 minutes before the first post about it on X.
+                Commits that were pushed and later replaced drop out of the commit
+                list; only the event feed (300 events at most) shows their push.
+
+--timeline KEY --from TIME [--to TIME] prints one market's minute prices (Kalshi:
+its anonymous trades) and stops, for checking a move by hand.
+
+Aggregate and anonymous only: market listings, prices, volumes and Kalshi's
+anonymous trade feed (no account fields). It never fetches order books or
+account data, and doesn't use Polymarket's trade feed, which names each
+trader's wallet. The creator address Polymarket includes in market listings
+is not stored.
+
+Free data, no keys: Polymarket Gamma API and v2 data API (price history),
+Kalshi public API, GitHub REST API (set GITHUB_TOKEN for a higher rate limit).
 
 Usage (Python 3.8+, standard library only):
     python3 pm_discover.py --events events.csv               # daily update and report
     python3 pm_discover.py --backfill --events events.csv    # first run: also fetch closed Polymarket markets
     python3 pm_discover.py --offline --events events.csv     # re-report from the cache
     python3 pm_discover.py --offline --now 2026-11-30        # new markets and bursts as of a past day
+    python3 pm_discover.py --timeline kalshi:KXBIRCHSWINN-32-27JAN01 --from 2026-12-20T00:30 --to 2026-12-20T01:30
 
 If the --events file doesn't exist, the script stops before downloading and
 says so.
@@ -43,7 +68,8 @@ them; and any burst this week. The full report goes to pm_report_full.txt (--ful
 it). pm_watchlist.csv has columns label,platform,match: a market is found by looking for
 the match text in its question, case ignored (platform blank = either).
 
-Writes pm_report.txt, pm_report_full.txt and pm_markets.csv; caches pm_data/markets.json,
+Writes pm_report.txt, pm_report_full.txt and pm_markets.csv; caches pm_data/timing.json,
+pm_data/repos.json, pm_data/prev_prices.json (prices at the previous download), pm_data/markets.json,
 pm_data/snapshots.csv (one row per market per day, so attention can later
 be judged against each market's own history) and pm_data/last_run.json.
 
@@ -82,6 +108,8 @@ from datetime import datetime, timedelta, timezone
 
 GAMMA = "https://gamma-api.polymarket.com"
 KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
+PM_DATA = "https://data-api.polymarket.com/v2"   # price history (the old clob prices-history route answers 410)
+GITHUB = "https://api.github.com"
 
 # Topic -> pattern matched (case-insensitive) against event title plus market question.
 TOPICS = {
@@ -128,6 +156,9 @@ MOVE_MIN_VOL = 100.0
 BRIEF_ATTENTION = 8       # the brief lists at most this many attention markets...
 BRIEF_MIN_VOLUME = 5000.0 # ...with at least this much traded in total (tiny markets are noise)
 WATCH_THIN = 100.0        # watchlist markets with less than this traded in 24 hours are marked thin
+TIMING_MAX = 8            # at most this many big movers get a minute-level timing check per download
+TIMING_STEP = 0.03        # a move "began" at the first minute the price was this far from its starting level...
+TIMING_FRACTION = 0.25    # ...or this fraction of the whole move, whichever is larger
 
 
 # ---------- helpers ----------
@@ -195,7 +226,10 @@ HEADERS = [
 def get_json(url, tries=3):
     h = 0
     for k in range(tries + 1):
-        req = urllib.request.Request(url, headers=HEADERS[h])
+        hd = dict(HEADERS[h])
+        if url.startswith(GITHUB) and os.environ.get("GITHUB_TOKEN"):
+            hd["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
+        req = urllib.request.Request(url, headers=hd)
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 return json.loads(r.read().decode("utf-8"))
@@ -300,6 +334,7 @@ def pm_records(event, now):
             "volume_24h": num(m.get("volume24hr")),
             "change_1d": num(m.get("oneDayPriceChange")),
             "url": f"https://polymarket.com/event/{slug}" if slug else "",
+            "token": str((_jlist(m.get("clobTokenIds")) or [""])[0]),   # Yes token, for price history
         })
     return out
 
@@ -381,6 +416,7 @@ def kalshi_records(event, now):
             "volume_24h": v24,
             "change_1d": (last - prev) if (last is not None and prev is not None) else None,
             "url": f"https://kalshi.com/markets/{series.lower()}" if series else "",
+            "token": m.get("ticker") or "",
         })
     return out
 
@@ -403,11 +439,270 @@ def fetch_kalshi(max_pages, log, f):
     return events
 
 
+# ---------- timing: when did a move begin? ----------
+# Prices, volumes and anonymous trades only. Kalshi's public trade feed has no account
+# fields. Polymarket's trade feed carries each trader's wallet, so it is not used here:
+# Polymarket timings come from its minute price history.
+
+def _unix(dt):
+    return int(dt.timestamp())
+
+
+def price_path(r, start, end, f):
+    """[(time, Yes price, contracts or None)] for one market between start and end, oldest first.
+    Kalshi: every anonymous trade. Polymarket: one price a minute. None if it can't be fetched."""
+    tok = r.get("token")
+    if r["platform"] == "kalshi":
+        tok = tok or r.get("market_id")
+        out, cursor = [], ""
+        for _ in range(20):
+            q = {"ticker": tok, "min_ts": _unix(start), "max_ts": _unix(end), "limit": 1000}
+            if cursor:
+                q["cursor"] = cursor
+            d = f.get(f"{KALSHI}/markets/trades?" + urllib.parse.urlencode(q), "trades")
+            if d is None:
+                return None
+            for t in d.get("trades") or []:
+                pr = num(t.get("yes_price_dollars"))
+                if pr is None and num(t.get("yes_price")) is not None:
+                    pr = num(t.get("yes_price")) / 100
+                out.append((parse_ts(t.get("created_time")), pr, num(t.get("count_fp") or t.get("count"))))
+            cursor = d.get("cursor") or ""
+            if not cursor:
+                break
+        out.reverse()   # the feed is newest first; keep its order within a second
+        return sorted((x for x in out if x[0] and x[1] is not None), key=lambda x: x[0])
+    if not tok:   # cached before tokens were stored: look the market up
+        m = f.get(f"{GAMMA}/markets/{r.get('market_id')}", "market")
+        tok = str((_jlist((m or {}).get("clobTokenIds")) or [""])[0])
+        if not tok:
+            return None
+    out, cursor = [], ""
+    for _ in range(20):
+        q = {"token_id": tok, "start": _unix(start), "end": _unix(end), "bucket_seconds": 60}
+        if cursor:
+            q["cursor"] = cursor
+        d = f.get(f"{PM_DATA}/prices-history?" + urllib.parse.urlencode(q), "price history")
+        if d is None:
+            return None
+        for x in d.get("data") or []:
+            if num(x.get("price")) is not None:
+                out.append((datetime.fromtimestamp(int(x["timestamp"]), timezone.utc), num(x["price"]), None))
+        cursor = ((d.get("pagination") or {}).get("next_cursor")) or ""
+        if not cursor:
+            break
+    return sorted(out)
+
+
+def move_began(path, base, final):
+    """First point at which the price had gone a quarter of the way (at least 3 points) from base
+    towards final. Returns (time, price) or None."""
+    if not path or base is None or final is None or abs(final - base) < MOVE_POINTS:
+        return None
+    sign = 1 if final > base else -1
+    step = max(TIMING_STEP, TIMING_FRACTION * abs(final - base))
+    for t, p, _ in path:
+        if (p - base) * sign >= step:
+            return t, p
+    return None
+
+
+def prev_price(r, hist, since, prev, today):
+    """Yes price at the previous download. Snapshots keep one row per UTC day, so a second download
+    on the same day overwrites the first: prev_prices.json, saved just before each download, holds
+    the exact previous prices. Falls back to the last snapshot from an earlier day."""
+    if prev and since and prev.get("time") == iso(since) and r["key"] in (prev.get("prices") or {}):
+        return prev["prices"][r["key"]]
+    if since:
+        day = min(since.date(), today - timedelta(days=1)).isoformat()
+        old = [x for x in hist.get(r["key"], []) if x[0] <= day and x[2] is not None]
+        if old:
+            return old[-1][2]
+    return None
+
+
+def _base_price(r, hist, since, prev, today):
+    """Starting price for the timing check: the previous download's price or the price a day ago,
+    whichever gives the bigger move."""
+    cands = [prev_price(r, hist, since, prev, today)]
+    if r.get("price") is not None and r.get("change_1d") is not None:
+        cands.append(r["price"] - r["change_1d"])
+    cands = [c for c in cands if c is not None]
+    if not cands or r.get("price") is None:
+        return None
+    return max(cands, key=lambda c: abs(r["price"] - c))
+
+
+def timing_checks(cat, hist, now, run, watch, f, log, prev=None):
+    """Minute-level timing for the biggest movers among watchlist and attention markets
+    (moved 10+ points since the previous download or in the past day)."""
+    recs = list(cat.values())
+    _prepare(recs, run)
+    since = parse_ts((run or {}).get("prev_time"))
+    start = min(since, now - timedelta(days=1)) if since else now - timedelta(days=1)
+    start = max(start, now - timedelta(days=3))
+    cands = {}
+    for w in watch or []:
+        plat, m = (w.get("platform") or "").strip().lower(), w["match"].strip().lower()
+        rs = [r for r in recs if m in (r.get("question") or "").lower() and (not plat or r["platform"] == plat)]
+        if rs:
+            r = max(rs, key=lambda r: r.get("volume") or 0)
+            cands[r["key"]] = r
+    for r, _ in attention(recs, hist, now):
+        if (r.get("volume") or 0) >= BRIEF_MIN_VOLUME:
+            cands[r["key"]] = r
+    movers = []
+    for r in cands.values():
+        if r.get("closed") or r["_stale"] or r.get("price") is None:
+            continue
+        base = _base_price(r, hist, since, prev, now.date())
+        if base is not None and abs(r["price"] - base) >= MOVE_POINTS:
+            movers.append((abs(r["price"] - base), r, base))
+    movers.sort(key=lambda x: -x[0])
+    out = []
+    for _, r, base in movers[:TIMING_MAX]:
+        path = price_path(r, start, now, f)
+        item = {"key": r["key"], "platform": r["platform"], "question": r["question"],
+                "base": base, "price": r["price"], "from": iso(start)}
+        if path is None:
+            item["error"] = "price history not available"
+        else:
+            b = move_began(path, base, r["price"])
+            item["began"] = iso(b[0]) if b else None
+            item["began_price"] = b[1] if b else None
+            if r["platform"] == "kalshi" and path:
+                item["first_trade"] = iso(path[0][0])
+                item["trades"] = len(path)
+                # a thin book can leave a last price set by one sweep: compare with recent trades
+                recent = statistics.median(p for _, p, _ in path[-9:])
+                if abs(recent - r["price"]) >= MOVE_POINTS:
+                    item["recent_median"] = recent
+        out.append(item)
+        time.sleep(0.1)
+    _cleanup(recs)
+    log(f"  timing: {len(out)} big movers checked")
+    return out
+
+
+# ---------- AI labs' public maths repositories ----------
+
+def load_repos(path):
+    """pm_repos.csv: repo (owner/name), label. Lines starting with # are comments."""
+    if not path or not os.path.exists(path):
+        return []
+    with open(path, newline="", encoding="utf-8") as fh:
+        rows = [ln for ln in fh if ln.strip() and not ln.lstrip().startswith("#")]
+    return [x for x in csv.DictReader(rows) if (x.get("repo") or "").strip()]
+
+
+def fetch_repos(repos, since, now, f):
+    """Activity since `since` in each repository: pushes and new branches (from the events feed,
+    timed when GitHub received them), pull requests opened and merged, and commits on the default
+    branch (timed by the committer's own clock). Also counts new stars."""
+    since = since or now - timedelta(days=2)
+    out = {}
+    for row in repos:
+        repo = row["repo"].strip()
+        items, stars, ok, evs, cut = [], 0, True, [], False
+        for page in (1, 2, 3):   # GitHub serves at most 300 recent events
+            d = f.get(f"{GITHUB}/repos/{repo}/events?per_page=100&page={page}", repo + " events")
+            if d is None:
+                ok = False
+                break
+            evs += d
+            if len(d) < 100 or (parse_ts(d[-1].get("created_at")) or now) <= since:
+                break
+        else:
+            cut = True   # still inside the window after 300 events: older activity is missing
+        for e in evs:
+            t = parse_ts(e.get("created_at"))
+            if not t or t <= since:
+                continue
+            pl, kind = e.get("payload") or {}, e.get("type")
+            if kind == "WatchEvent":
+                stars += 1
+            elif kind == "PushEvent":
+                items.append({"time": iso(t), "kind": "push",
+                              "text": f"{(pl.get('ref') or '').replace('refs/heads/', '')}"
+                                      f" ({pl.get('size') or len(pl.get('commits') or [])} commits)"})
+            elif kind == "CreateEvent":
+                items.append({"time": iso(t), "kind": "new " + (pl.get("ref_type") or "ref"),
+                              "text": pl.get("ref") or ""})
+            elif kind == "ReleaseEvent":
+                items.append({"time": iso(t), "kind": "release", "text": (pl.get("release") or {}).get("name") or ""})
+        # pull requests from their own list (the event feed can be crowded out by stars)
+        prs = f.get(f"{GITHUB}/repos/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=30",
+                    repo + " pull requests")
+        if prs is None:
+            ok = False
+        for pr in prs or []:
+            for field, act in (("created_at", "PR opened"), ("merged_at", "PR merged")):
+                t = parse_ts(pr.get(field))
+                if t and t > since:
+                    items.append({"time": iso(t), "kind": act, "text": f"#{pr.get('number')} {pr.get('title') or ''}"})
+        cs = f.get(f"{GITHUB}/repos/{repo}/commits?" + urllib.parse.urlencode({"since": iso(since), "per_page": 30}),
+                   repo + " commits")
+        if cs is None:
+            ok = False
+        for c in cs or []:
+            cm = c.get("commit") or {}
+            t = parse_ts((cm.get("committer") or {}).get("date"))
+            items.append({"time": iso(t), "kind": "commit",
+                          "text": f"{(c.get('sha') or '')[:8]} {(cm.get('message') or '').splitlines()[0][:80] if cm.get('message') else ''}"})
+        items.sort(key=lambda x: x["time"] or "")
+        out[repo] = {"label": (row.get("label") or "").strip(), "since": iso(since), "ok": ok,
+                     "items": items, "new_stars": stars, "events_cut": cut}
+        time.sleep(0.2)
+    return out
+
+
+def _save_json(d, name, obj):
+    os.makedirs(d, exist_ok=True)
+    p = os.path.join(d, name)
+    with open(p + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump(obj, fh, indent=1)
+    os.replace(p + ".tmp", p)
+
+
+def _load_json(d, name):
+    p = os.path.join(d, name)
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as fh:
+            return json.load(fh)
+    return None
+
+
+def print_timeline(cat, key, start, end, log):
+    """--timeline: a market's prices (and, on Kalshi, its anonymous trades) between two times."""
+    r = cat.get(key)
+    if not r:
+        m = [k for k in cat if key.lower() in k.lower()]
+        if len(m) != 1:
+            sys.exit(f"Market {key!r} not in the cache" + (f"; matches: {', '.join(m[:10])}" if m else "")
+                     + ". Use the key from pm_markets.csv, e.g. kalshi:TICKER or polymarket:ID.")
+        r = cat[m[0]]
+    f = Fetcher(r["platform"], log)
+    path = price_path(r, start, end, f)
+    if path is None:
+        sys.exit("Price history not available (see the messages above).")
+    print(f"{r['key']}  {r['question']}")
+    unit = "anonymous trades" if r["platform"] == "kalshi" else "minute prices (changes only)"
+    print(f"{fmt_ts(start)} to {fmt_ts(end)} UTC: {len(path)} {unit}")
+    last = None
+    for t, p, n in path:
+        if r["platform"] == "kalshi":
+            print(f"  {t.strftime('%Y-%m-%d %H:%M:%S')}  {prob(p):>6}  {n:g} contracts" if n is not None
+                  else f"  {t.strftime('%Y-%m-%d %H:%M:%S')}  {prob(p):>6}")
+        elif p != last:
+            print(f"  {t.strftime('%Y-%m-%d %H:%M')}  {prob(p):>6}")
+        last = p
+
+
 # ---------- cache ----------
 
 FIELDS = ["key", "platform", "topics", "created", "end", "closed", "event_id", "event_title",
           "market_id", "question", "outcome", "price", "change_1d", "volume", "volume_24h",
-          "first_seen", "last_seen", "url"]
+          "first_seen", "last_seen", "url", "token"]
 
 
 def load_catalogue(d):
@@ -615,7 +910,64 @@ def load_watchlist(path):
     return [x for x in csv.DictReader(rows) if (x.get("match") or "").strip()]
 
 
-def brief(cat, hist, now, run, watch):
+def _short(t):
+    x = parse_ts(t)
+    return x.strftime("%d %b %H:%M:%S").lstrip("0") if x else "-"
+
+
+def extra_sections(timing, repos, run, brief_mode=True):
+    """Lines for the timing checks and the repository watcher saved by the latest download."""
+    L = []
+    run_time = (run or {}).get("time")
+    if timing and timing.get("run") == run_time:
+        items = timing.get("items") or []
+        L += ["", "When the big moves began (watchlist and attention markets that moved 10+ points since the"
+                  " previous download or in a day;", "  compare each start with the first public trace: GitHub push, HN post,"
+                  " X post ID):" + ("" if items else " none")]
+        for it in items:
+            L.append(f"  {it['platform']:10} {it['question'][:95]}")
+            if it.get("error"):
+                L.append(f"      {prob(it['base'])} -> {prob(it['price'])}; {it['error']}")
+                continue
+            began = (f"began {_short(it['began'])} UTC (at {prob(it['began_price'])})" if it.get("began")
+                     else f"no clear start after {_short(it['from'])} UTC (it may have begun earlier)")
+            extra = ""
+            if it.get("first_trade"):
+                extra = f"; first trade since {_short(it['from'])}: {_short(it['first_trade'])} ({it['trades']} trades)"
+            L.append(f"      {prob(it['base'])} -> {prob(it['price'])}; {began}{extra}")
+            if it.get("recent_median") is not None:
+                L.append(f"      CAUTION: the last 9 trades' median is {prob(it['recent_median'])}: the last price"
+                         " probably came from one order sweeping a thin book")
+        if items:
+            L.append("      Minute detail: python3 pm_discover.py --timeline KEY --from TIME --to TIME"
+                     " (keys in pm_markets.csv)")
+    if repos and repos.get("run") == run_time:
+        data = repos.get("repos") or {}
+        if data:
+            any_since = next(iter(data.values())).get("since")
+            L += ["", f"AI labs' maths repositories since {_short(any_since)} UTC (pushes, branches and PRs are"
+                      " timed by GitHub; commits by the committer's clock):"]
+        for repo, d in data.items():
+            name = repo + (f" ({d['label']})" if d.get("label") else "")
+            stars = (f"; {d['new_stars']}{'+' if d.get('events_cut') else ''} new stars"
+                     if d.get("new_stars") else "")
+            if d.get("events_cut"):
+                stars += "; GitHub's event feed (300 events) didn't reach back to the start, so early pushes may be missing"
+            fail = "" if d.get("ok", True) else " [download incomplete]"
+            its = d.get("items") or []
+            if not its:
+                L.append(f"  {name}: nothing new{stars}{fail}")
+                continue
+            L.append(f"  {name}: {len(its)} items{stars}{fail}")
+            shown = its[:6] if brief_mode else its
+            for it in shown:
+                L.append(f"      {_short(it['time'])}  {it['kind']:14} {it['text'][:80]}")
+            if len(its) > len(shown):
+                L.append(f"      ... and {len(its) - len(shown)} more (full report)")
+    return L
+
+
+def brief(cat, hist, now, run, watch, extra=None, prev=None):
     """A short daily report: what changed since the previous download."""
     recs = list(cat.values())
     _prepare(recs, run)
@@ -656,7 +1008,6 @@ def brief(cat, hist, now, run, watch):
     else:
         B.append(f"Watchlist (Yes price; change since the previous download; 24h volume; "
                  f"thin = under {money(WATCH_THIN)} traded in 24h, so the price says little):")
-        prev_day = since.date().isoformat() if since else None
         for w in watch:
             plat, m = (w.get("platform") or "").strip().lower(), w["match"].strip().lower()
             rs = [r for r in recs if m in (r.get("question") or "").lower() and (not plat or r["platform"] == plat)]
@@ -666,10 +1017,9 @@ def brief(cat, hist, now, run, watch):
                 continue
             r = max(rs, key=lambda r: r.get("volume") or 0)
             ch = ""
-            if prev_day:
-                old = [x for x in hist.get(r["key"], []) if x[0] <= prev_day and x[2] is not None]
-                if old and r.get("price") is not None:
-                    ch = f"{100 * (r['price'] - old[-1][2]):+5.1f}"
+            old = prev_price(r, hist, since, prev, now.date())
+            if old is not None and r.get("price") is not None:
+                ch = f"{100 * (r['price'] - old):+5.1f}"
             tag = " (closed)" if r.get("closed") else (" [old]" if r["_stale"] else "")
             if not r.get("closed") and r.get("volume_24h") is not None and r["volume_24h"] < WATCH_THIN:
                 tag += " thin"
@@ -688,6 +1038,7 @@ def brief(cat, hist, now, run, watch):
     cur = [b for b in bursts if b[0] == this_week]
     if cur:
         B += ["", "Bursts this week: " + "; ".join(f"{t} {c} new events (median {med:g})" for _, t, c, med in cur)]
+    B += extra or []
     B += ["", "Full report: pm_report_full.txt. A new market or a spike is a reason to look for the rumour",
           "behind it, not evidence of advance knowledge."]
     _cleanup(recs)
@@ -818,6 +1169,12 @@ def main():
                     help="CSV of key markets for the brief (label,platform,match); default pm_watchlist.csv")
     ap.add_argument("--full", action="store_true",
                     help="print the full report (it is always written to pm_report_full.txt)")
+    ap.add_argument("--repos", default="pm_repos.csv",
+                    help="CSV of AI labs' public maths repositories to watch (repo,label); default pm_repos.csv")
+    ap.add_argument("--timeline", metavar="KEY",
+                    help="print one market's minute prices (Kalshi: anonymous trades) between --from and --to, then stop")
+    ap.add_argument("--from", dest="t_from", help="start of --timeline (UTC, e.g. 2026-12-20T00:00)")
+    ap.add_argument("--to", dest="t_to", help="end of --timeline (UTC; default now)")
     a = ap.parse_args()
     if a.events and not os.path.isfile(a.events):
         sys.exit(f"Events file not found: {a.events!r}. Check the name, or leave out --events. Nothing was downloaded.")
@@ -828,6 +1185,13 @@ def main():
     log = lambda s: print(s, file=sys.stderr)
     cat = load_catalogue(a.data)
 
+    if a.timeline:
+        if not a.t_from:
+            sys.exit("--timeline needs --from (UTC), e.g. --from 2026-12-20T00:00")
+        end = parse_ts(a.t_to) if a.t_to else datetime.now(timezone.utc)
+        print_timeline(cat, a.timeline, parse_ts(a.t_from), end, log)
+        return
+
     if not a.offline:
         log("Downloading market listings...")
         recs = []
@@ -837,10 +1201,26 @@ def main():
         for e in fetch_kalshi(a.kalshi_pages, log, fk):
             recs += kalshi_records(e, now)
         log(f"  {len(recs)} markets match the topics")
+        old_run = load_run(a.data).get("time")
+        if old_run:   # exact prices at the previous download (a same-day snapshot would overwrite them)
+            _save_json(a.data, "prev_prices.json", {"time": old_run,
+                       "prices": {k: v.get("price") for k, v in cat.items() if v.get("price") is not None}})
         cat = merge(cat, recs, now)
         save_catalogue(a.data, cat)
         write_snapshots(a.data, recs, now.date().isoformat())
         save_run(a.data, now, {"polymarket": fp.summary(), "kalshi": fk.summary()})
+        run = load_run(a.data)
+        fg = Fetcher("GitHub", log)
+        repos = load_repos(a.repos)
+        if repos:
+            log(f"Checking {len(repos)} repositories...")
+            _save_json(a.data, "repos.json", {"run": run["time"],
+                       "repos": fetch_repos(repos, parse_ts(run.get("prev_time")), now, fg)})
+        log("Timing the big moves...")
+        ft = Fetcher("Timing", log)
+        _save_json(a.data, "timing.json", {"run": run["time"], "items": timing_checks(
+            retag(dict(cat)), load_snapshots(a.data), now, run, load_watchlist(a.watchlist), ft, log,
+            prev=_load_json(a.data, "prev_prices.json"))})
     elif not cat:
         sys.exit(f"No cache in {a.data}/ yet: run once without --offline.")
     n = len(cat)
@@ -854,13 +1234,17 @@ def main():
     run = load_run(a.data)
     hist = load_snapshots(a.data)
     report = analyse(cat, hist, load_events(a.events), now, a.new_days, lookback=bool(a.now), run=run)
+    timing, repo_log = _load_json(a.data, "timing.json"), _load_json(a.data, "repos.json")
+    if not a.now:
+        report += "\n".join(extra_sections(timing, repo_log, run, brief_mode=False)) + "\n"
     with open(f"{a.out_prefix}_report_full.txt", "w", encoding="utf-8") as fh:
         fh.write(report)
     write_csv(cat, f"{a.out_prefix}_markets.csv")
     if a.now:   # looking back: the brief compares current prices, so only the full report applies
         print(report)
     else:
-        short = brief(cat, hist, now, run, load_watchlist(a.watchlist))
+        short = brief(cat, hist, now, run, load_watchlist(a.watchlist), extra_sections(timing, repo_log, run),
+                      prev=_load_json(a.data, "prev_prices.json"))
         with open(f"{a.out_prefix}_report.txt", "w", encoding="utf-8") as fh:
             fh.write(short)
         print(report if a.full else short)

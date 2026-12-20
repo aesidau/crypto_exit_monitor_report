@@ -1,0 +1,11 @@
+# AI labs' public maths repositories watched by pm_discover.py (repo = owner/name on GitHub).
+# A new push here is the earliest public trace of a lab's maths result: OpenAI's Birch and
+# Swinnerton-Dyer proof was committed there 42 minutes before the first announcement on X,
+# and trading on it began within minutes of the commit.
+# Lines starting with # are ignored. Set GITHUB_TOKEN for a higher rate limit (not needed for a few repos).
+repo,label
+openai/math,OpenAI
+anthropics/formal-math,Anthropic
+google-deepmind/alphaproof-nexus-results,Google DeepMind
+# community-edited and busy; uncomment to watch
+# google-deepmind/formal-conjectures,Google DeepMind (conjecture statements)

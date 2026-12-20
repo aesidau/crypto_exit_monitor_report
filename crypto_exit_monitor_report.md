@@ -1,6 +1,6 @@
 # Can market data reveal a secret break in crypto's signature algorithms?
 
-*An experiment in detecting early "exits" from vulnerable cryptography, using free public data. Coin data to 18 December 2026; prediction-market data to 11:30 UTC on 19 December 2026.*
+*An experiment in detecting early "exits" from vulnerable cryptography, using free public data. Coin data to 19 December 2026; prediction-market data to 22:08 UTC on 20 December 2026.*
 
 ## Summary
 
@@ -67,6 +67,8 @@ This project focuses on **type 2**, because it forces an exit that markets can r
 ### Timing public events
 
 Official pages often give a date but no time, so "before or after the news" is settled with public timestamps. **Hacker News** submissions have exact UTC times through its free search API (hn.algolia.com), and the first submission of a link is taken as the latest time it was public. **X post times** are decoded from post IDs (`(id >> 22) + 1288834974657` milliseconds since 1970); this was checked against posts whose times were reported. **On-chain moves** use the time a transaction was first received by a node (blockchain.com's API), with the block time as a cross-check. Each gives an upper bound: the release or decision may have come earlier.
+
+**Repositories and preprints.** AI labs now publish maths results in public GitHub repositories before announcing them. The first push is then the first public trace, and markets react to it rather than to the announcement (see "19–21 December"). GitHub records exact times for pushes, branches and pull requests. Commit times come from the committer's own clock. alphaXiv, arXiv and IACR ePrint date preprints. `AGENTS.md` ("Investigating a signal") lists every follow-up source and the steps for confirming a signal: time the move, find the earliest public trace, and compare.
 
 ## 3. The tool: `cm_monitor.py`
 
@@ -408,7 +410,11 @@ python3 pm_discover.py --events events.csv              # daily
 python3 pm_discover.py --offline --now 2026-11-30       # new markets and bursts as of a past day
 ```
 
-It prints a short brief (added 19 December), also written to `pm_report.txt`: new markets since the previous download, one line per event; a watchlist of key markets from `pm_watchlist.csv` with the change since the previous download (markets with under US$100 traded in 24 hours are marked thin); the busiest attention markets with at least US$5,000 traded; and any burst this week. The full report goes to `pm_report_full.txt` (`--full` prints it). It also writes `pm_markets.csv`, and caches `pm_data/`. It was tested on mocked API responses with planted new markets and spikes, then run live twice on 1 December (results above).
+It prints a short brief (added 19 December), also written to `pm_report.txt`: new markets since the previous download, one line per event; a watchlist of key markets from `pm_watchlist.csv` with the change since the previous download (markets with under US$100 traded in 24 hours are marked thin); the busiest attention markets with at least US$5,000 traded; and any burst this week. Since 21 December it adds two sections after each download:
+- **Timing:** the minute each big move began (watchlist and attention markets that moved 10 points or more). It uses Kalshi's anonymous trade feed and Polymarket's minute prices, and warns when a thin book left a misleading last price.
+- **Repositories:** new pushes, branches, pull requests and commits, with times, in AI labs' public maths repositories (`pm_repos.csv`).
+
+`--timeline KEY --from TIME --to TIME` prints one market minute by minute. The full report goes to `pm_report_full.txt` (`--full` prints it). It also writes `pm_markets.csv`, and caches `pm_data/`. It was tested on mocked API responses with planted new markets and spikes, then run live twice on 1 December (results above).
 - **First run (11:27 UTC):** it found 170 markets, 17 of which were false matches, such as sports listings that use "RSA" for South Africa, a company called AES, and earnings-call "mention" markets. Its Polymarket topic listings failed with HTTP 406.
 - **Fixes:** the topic patterns were tightened, and markets already in the cache are re-checked against them on every run. Requests that get a 406 are retried with different headers.
 - **Second run (11:36 UTC):** the topic listings worked, and 867 Polymarket events were checked, against 453. It found 156 markets in 50 events, with no false matches. It added Polymarket's "polynomial-time classical factoring algorithm" market (created 01:18 UTC, 1 Dec), which the first run had missed.
@@ -417,7 +423,7 @@ It prints a short brief (added 19 December), also written to `pm_report.txt`: ne
 
 ### December 2026: the US statement, the dormant-coin moves and the labs' confirmation
 
-Checked on 3 December; timeline corrected and 3–4 December data added on 5 December. Prediction-market data to 01:11 UTC on 5 December (daily `pm_discover.py` runs and Polymarket's hourly prices). Coin data to 4 December (5 December runs; Bitcoin's and Ethereum's 4 December exchange flows from the 09:38 UTC run). 5 December added on 6 December. 6–7 December and the New York Times report added on 8 December. 8–10 December and the congressional briefings added on 11 December. 10–12 December and Upbit's cold-wallet migration added on 12 December. 12–16 December and Zhang's paper added on 17 December. 16–18 December and the exchange migrations added on 19 December; 18–19 December added later that day: coin data to 18 December, prediction-market data to 11:30 UTC on 19 December.
+Checked on 3 December; timeline corrected and 3–4 December data added on 5 December. Prediction-market data to 01:11 UTC on 5 December (daily `pm_discover.py` runs and Polymarket's hourly prices). Coin data to 4 December (5 December runs; Bitcoin's and Ethereum's 4 December exchange flows from the 09:38 UTC run). 5 December added on 6 December. 6–7 December and the New York Times report added on 8 December. 8–10 December and the congressional briefings added on 11 December. 10–12 December and Upbit's cold-wallet migration added on 12 December. 12–16 December and Zhang's paper added on 17 December. 16–18 December and the exchange migrations added on 19 December; 18–19 December added later that day: coin data to 18 December, prediction-market data to 11:30 UTC on 19 December. 19–21 December and OpenAI's Birch and Swinnerton-Dyer claim added on 21 December: coin data to 19 December, prediction-market data to 22:08 UTC on 20 December, with minute-level market prices and GitHub times read on 21 December.
 
 **What happened (UTC):**
 
@@ -596,6 +602,24 @@ For the monitor, each briefing starts a window in which a new group knows more t
 - **Bitcoin keeps trailing Ethereum.** One-day Bitcoin-against-Ethereum scores of 3.1 (15 December), 3.7 (17 December) and 3.0 (18 December), each under the threshold of 4, with the 14-day score below 3, so nothing was flagged. But Bitcoin has trailed Ethereum on most days since 3 December. On 18 December the elliptic-curve market rose 2.5%; family scores were quiet (1.2); no new episodes.
 - **Prediction markets** (11:30 UTC on 19 December): a Bitcoin quantum-resistant upgrade by end-2027 rose to 53.5% (+9.5 points, on US$7,700 traded), against 86.5% for Ethereum's and 84% for Solana's. "Bitcoin's cryptography broken by end-2027" 12.5% (+3), on US$12,000; "briefing was an elliptic-curve weakness" 66.5%. In thin markets, "ML-KEM broken by end-2027" fell to 15.5% (−10.5), "CIRG second statement by end-2026" to 9% (−7), and "who found it" churned (Anthropic 50%, OpenAI 54%, Google 0.9%). "secp256k1 broken by end-2027" traded US$1 in a day, so its 28.5% says little. No new markets.
 
+**19–21 December, briefly** (added 21 December):
+- **OpenAI claims the Birch and Swinnerton-Dyer rank conjecture.** OpenAI added four manuscripts to its public `openai/math` repository. They include an 896-page paper, credited to "OpenAI" and written by an unreleased internal model. It claims the rank part of the conjecture, one of the seven Millennium Prize problems. No outside mathematician has confirmed the proof. Outside checks so far show only that its Lean code compiles. Like Anthropic's Riemann proof in November, this result was known inside a lab before release, so it tests whether markets moved before disclosure.
+- **Timeline** (UTC, 20 December; GitHub's API, Kalshi's anonymous trade feed, Polymarket's minute prices, Hacker News, and X post IDs):
+  - **00:31:14 / 00:37:23:** commit `82134501` written (author and committer times). It isn't in the pull request that was merged, so it was probably pushed to a branch that was later replaced. alphaXiv copied the paper from this commit.
+  - **00:40:33:** the first buying on Kalshi's "any AI lab solves a Millennium Prize problem before 2027", at 10¢. At 00:41:22, Kalshi's "Birch and Swinnerton-Dyer resolved before 2027" jumped from 9¢ to 54¢ within one second.
+  - **00:57:** Polymarket's "Birch and Swinnerton-Dyer solved by end of 2027" began rising from 51.5%.
+  - **00:59:15:** the first Hacker News submission, linking the alphaXiv copy.
+  - **01:14:40 to 01:19:36:** the final commit (`da599f2c`); the branch appeared at 01:17:48; pull request #10 was opened at 01:18:51 and merged at 01:19:36.
+  - **01:19:41:** Dan Roberts' "millennial update" post on X, the first announcement. Sam Altman posted at 01:23:44.
+- **Reading.** The markets moved 38 minutes before the first post on X. But they moved about 3 minutes after the commit was written, and before alphaXiv's copy reached Hacker News. That fits traders, or bots, watching a public repository that has been followed closely since OpenAI's bulk release in October. It doesn't fit advance knowledge.
+  - **One gap:** when that commit became public is known only to lie between 00:37:23 and 00:59:15. GitHub's event feed was filled by later stars and doesn't reach back that far.
+  - **Money involved:** before the merged branch appeared at 01:17:48, buyers spent about US$3,100 across three Kalshi markets.
+  - **No earlier drift:** the Birch and Swinnerton-Dyer market's previous trade was on 17 December, and the AI-lab market traded flat at 10¢ on 18–19 December.
+- **Bearing on cryptography.** The conjecture concerns rational points on elliptic curves over the rational numbers. Key security rests on the discrete logarithm on curves over finite fields, and no direct link is known. Yet "briefing was an elliptic-curve weakness" fell 12.5 points to 54% that day. Traders may have connected the two, but that's a guess.
+- **Satoshi markets.** Trading was unusually heavy on 20 December: US$158,800 on Polymarket's "Satoshi moves Bitcoin in 2026" (2.3%), US$104,700 on "by June 2027", and US$69,800 on Kalshi's version. No new move by a wallet labelled as Satoshi's was found. Kalshi's "before 2028" contract was listed at 64%, but that last price came from one order that swept a thin order book at 21:14:26 UTC. The trades around it were at 21–25%. Much of the Polymarket trading may be bets on how the disputed resolution of 5 December's mislabelled-wallet move is settled, not on any Satoshi wallet moving now. After two disputed attempts to resolve the 2026 market Yes, Polymarket said a label later judged wrong won't count, and a token-holder vote now decides. The market expires on 31 December, so heavy trading is likely to continue, and its attention flag says little about Satoshi's coins.
+- **Coin data (19 December):** quiet. The elliptic-curve market rose 2.9%, Bitcoin against Ethereum scored −0.4, and a net 1,300 BTC left exchanges. 17–18 December's flows were not revised again.
+- **New tools (21 December).** `pm_discover.py` now times big market moves to the minute and watches AI labs' public maths repositories (`pm_repos.csv`). Polymarket's price history moved to a new address (see Limitations).
+
 ## 5. Limitations
 
 - **The all-curve test needs the coins without elliptic curves to be bought.** If holders leave elliptic-curve coins for cash or stablecoins, and the post-quantum coins fall with the rest of crypto, an elliptic-curve break looks exactly like an ordinary crash. The post-quantum coins are also too small and noisy for merely holding steady to count. Before late 2025 there's no price data for them at all.
@@ -614,6 +638,9 @@ For the monitor, each briefing starts a window in which a new group knows more t
   - CoinGecko's free history covers just the last year.
 - **Prediction markets only help where a contract pays out on the secret.** Few do, and they are tiny (see "Prediction markets").
 - **Polymarket is blocked in Australia.** Since August 2025 the ACMA has directed Australian internet providers to block Polymarket, and they do it at the DNS level, so `pm_discover.py` fails for Polymarket on an ordinary Australian connection. Its lookups have to go to a public resolver (see the note at the top of `pm_discover.py`).
+- **Polymarket's old price-history links are dead.** The hourly and daily price links in Sources up to 19 December (`clob.polymarket.com/prices-history`) have answered HTTP 410 since about 20 December, and the figures quoted from them were read while they worked. The same series is now at `data-api.polymarket.com/v2/prices-history`, by token ID, at one-minute resolution.
+- **Market timings are minute-level; coin timings are daily.** Prediction-market moves can now be set against GitHub, Hacker News and X times to the minute. Coin prices and flows are still daily, so a coin move can only be placed on a day.
+- **Thin markets can show misleading prices.** On a thin Kalshi market, one order can sweep the book and leave a last price far from where trading settles (Satoshi before 2028: 64% listed, 21–25% traded). The brief now warns when this happens.
 - **Lattice-based schemes are not beyond suspicion.** Anthropic's July findings targeted HAWK, a lattice-based scheme. Hash-based coins such as QRL are the cleaner destination.
 - **Events lists are subjective.** That is why they are kept out of calibration, and why destination episodes are never hidden.
 
@@ -635,8 +662,23 @@ For the monitor, each briefing starts a window in which a new group knows more t
 11. **Re-examine the private window (October to 1 December)** now that the New York Times has dated it: find the date of Anthropic's October discovery if it becomes public, and set it against the early-October run in coins without elliptic curves; check whether the 29 October withdrawal spike was one exchange moving coins between its own wallets (an aggregate per-exchange figure, if a free source has one, not individual wallets); and look again at Abelian's October buying.
 12. **Track closed briefings.** Record the date of each new briefing (Senate Intelligence, Senate Homeland Security, agencies to Congress) in the December timeline and check the following days for moves that come before public detail. Keep briefing dates out of `events.csv`.
 13. **Exchange wallet migrations.** Check whether exchanges other than Upbit rotated cold wallets on 10–11 December, and watch for Coin Metrics relabelling the new addresses. A list of known migration days, left out of the flow scores, was considered on 12 December and deferred. Since 12 December the artefact affects deposits too, which strengthens the case for revisiting it. Update (19 December): with Binance, Coinbase and Bitget migrating until about end-March, a list of individual days won't be enough. The likelier fix is an option to stop exchange flows counting for or against ratings from a chosen date (10 December); not yet done.
+14. **Re-time the Riemann hypothesis announcement to the minute.** The November check used 12-hourly prices. Polymarket's new price history and Kalshi's trade feed now allow a minute-level comparison with the first public trace of Alpöge's announcement, which still needs to be found.
+15. **Watch preprint servers.** arXiv and IACR ePrint are now reachable. A daily check of new cryptography (`cs.CR`) and number-theory (`math.NT`) papers on elliptic curves, discrete logarithms or lattices could join the `pm_discover.py` brief, as the lab repositories have.
 
 ## Sources
+
+Added 21 December (OpenAI's Birch and Swinnerton-Dyer claim, 19–21 December data):
+- The Next Web, OpenAI says its AI proved the Birch and Swinnerton-Dyer rank conjecture (20 Dec 2026): https://thenextweb.com/news/openai-birch-swinnerton-dyer-rank-conjecture-proof
+- DEV Community, what the Lean checks show (Altman's post at 01:23 UTC; outside kernel checks): https://dev.to/mmontuori/openai-claims-a-proof-of-the-birch-and-swinnerton-dyer-rank-conjecture-what-the-lean-checks-11je
+- Mad Robot, no outside verification; the prize's backer hasn't commented: https://madrobot.blog/2026/12/20/openai-birch-swinnerton-dyer-proof-claim/
+- alphaXiv copy, naming source commit 82134501: https://www.alphaxiv.org/abs/2612.birch-and-swinnerton-dyer-rank-conjecture
+- GitHub, openai/math pull request #10 and commits (times from the GitHub REST API): https://github.com/openai/math/pull/10 ; https://api.github.com/repos/openai/math/commits/82134501e62799757b9ca899d24403885c3dd1bf
+- X, Dan Roberts (post ID 2134458685774876774, 01:19:41 UTC) and Sam Altman (2134459705598894566, 01:23:44 UTC): https://x.com/danintheory/status/2134458685774876774 ; https://x.com/sama/status/2134459705598894566
+- Hacker News, first submission (00:59:15 UTC): https://news.ycombinator.com/item?id=50972208
+- Kalshi markets and anonymous trade feed: https://kalshi.com/markets/kxbirchswinn ; https://kalshi.com/markets/kxaimillennium ; https://kalshi.com/markets/kxsatoshibtcyear ; https://api.elections.kalshi.com/trade-api/v2/markets/trades?ticker=KXBIRCHSWINN-32-27JAN01
+- Polymarket, "Which math problems will be solved by end of 2027?": https://polymarket.com/event/which-math-problems-will-be-solved-by-end-of-2027
+- FinancialMarkets.com, Polymarket clarified what a "Satoshi" label means while the market was disputed (6 Dec 2026): https://www.financialmarkets.com/article/polymarket-clarified-what-a-satoshi-label-means-while-its-biggest-market-was-dis
+- Polymarket, Data API v1 to v2 migration (price history at /v2/prices-history): https://docs.polymarket.com/migrate/data-api-v1-to-v2.md
 
 Added 19 December (exchange migrations and 16–18 December data):
 - TokenPost, Coinbase begins moving Bitcoin cold storage to quantum-resistant addresses (16 Dec 2026, 06:57 ET): https://www.tokenpost.com/news/technology/76601
