@@ -521,16 +521,18 @@ def prev_price(r, hist, since, prev, today):
     return None
 
 
-def _base_price(r, hist, since, prev, today):
-    """Starting price for the timing check: the previous download's price or the price a day ago,
-    whichever gives the bigger move."""
-    cands = [prev_price(r, hist, since, prev, today)]
+def _base_price(r, hist, since, prev, now):
+    """Starting price and its time for the timing check: the previous download's price or the price a
+    day ago, whichever gives the bigger move. (None, None) if neither is known."""
+    cands = []
+    if since:
+        cands.append((prev_price(r, hist, since, prev, now.date()), since))
     if r.get("price") is not None and r.get("change_1d") is not None:
-        cands.append(r["price"] - r["change_1d"])
-    cands = [c for c in cands if c is not None]
+        cands.append((r["price"] - r["change_1d"], now - timedelta(days=1)))
+    cands = [c for c in cands if c[0] is not None]
     if not cands or r.get("price") is None:
-        return None
-    return max(cands, key=lambda c: abs(r["price"] - c))
+        return None, None
+    return max(cands, key=lambda c: abs(r["price"] - c[0]))
 
 
 def timing_checks(cat, hist, now, run, watch, f, log, prev=None):
@@ -555,24 +557,34 @@ def timing_checks(cat, hist, now, run, watch, f, log, prev=None):
     for r in cands.values():
         if r.get("closed") or r["_stale"] or r.get("price") is None:
             continue
-        base = _base_price(r, hist, since, prev, now.date())
+        base, base_t = _base_price(r, hist, since, prev, now)
         if base is not None and abs(r["price"] - base) >= MOVE_POINTS:
-            movers.append((abs(r["price"] - base), r, base))
+            movers.append((abs(r["price"] - base), r, base, base_t))
     movers.sort(key=lambda x: -x[0])
     out = []
-    for _, r, base in movers[:TIMING_MAX]:
+    for _, r, base, base_t in movers[:TIMING_MAX]:
         path = price_path(r, start, now, f)
         item = {"key": r["key"], "platform": r["platform"], "question": r["question"],
-                "base": base, "price": r["price"], "from": iso(start)}
+                "base": base, "price": r["price"], "from": iso(base_t)}
         if path is None:
             item["error"] = "price history not available"
         else:
-            b = move_began(path, base, r["price"])
+            if r["platform"] == "kalshi":
+                # a thin book can leave a starting price set by one sweep: test it against the trades before it
+                pre = [p for t, p, _ in path if t <= base_t][-9:]
+                if pre and abs(statistics.median(pre) - base) >= MOVE_POINTS:
+                    item["base_was"], base = base, statistics.median(pre)
+                    item["base"] = base
+            path = [x for x in path if x[0] > base_t]   # the move can only begin after its starting price
+            if abs(r["price"] - base) < MOVE_POINTS:
+                item["no_move"] = True
+            b = None if item.get("no_move") else move_began(path, base, r["price"])
             item["began"] = iso(b[0]) if b else None
             item["began_price"] = b[1] if b else None
             if r["platform"] == "kalshi" and path:
                 item["first_trade"] = iso(path[0][0])
                 item["trades"] = len(path)
+            if r["platform"] == "kalshi" and path:
                 # a thin book can leave a last price set by one sweep: compare with recent trades
                 recent = statistics.median(p for _, p, _ in path[-9:])
                 if abs(recent - r["price"]) >= MOVE_POINTS:
@@ -929,12 +941,19 @@ def extra_sections(timing, repos, run, brief_mode=True):
             if it.get("error"):
                 L.append(f"      {prob(it['base'])} -> {prob(it['price'])}; {it['error']}")
                 continue
+            if it.get("no_move"):
+                L.append(f"      {prob(it['base_was'])} -> {prob(it['price'])}: no real move. The starting price came from"
+                         f" one order sweeping a thin book; trades before it were around {prob(it['base'])}")
+                continue
             began = (f"began {_short(it['began'])} UTC (at {prob(it['began_price'])})" if it.get("began")
                      else f"no clear start after {_short(it['from'])} UTC (it may have begun earlier)")
             extra = ""
             if it.get("first_trade"):
-                extra = f"; first trade since {_short(it['from'])}: {_short(it['first_trade'])} ({it['trades']} trades)"
+                extra = f"; first trade after {_short(it['from'])}: {_short(it['first_trade'])} ({it['trades']} trades)"
             L.append(f"      {prob(it['base'])} -> {prob(it['price'])}; {began}{extra}")
+            if it.get("base_was") is not None:
+                L.append(f"      (starting price {prob(it['base_was'])} came from one sweep of a thin book;"
+                         f" trades before it were around {prob(it['base'])})")
             if it.get("recent_median") is not None:
                 L.append(f"      CAUTION: the last 9 trades' median is {prob(it['recent_median'])}: the last price"
                          " probably came from one order sweeping a thin book")
