@@ -94,8 +94,9 @@ resolver, in /etc/systemd/resolved.conf.d/polymarket.conf:
     DNS=1.1.1.1 1.0.0.1
     Domains=~polymarket.com
 then `sudo systemctl restart systemd-resolved`. A one-off "Temporary failure
-in name resolution" ([Errno -3]) on a single Kalshi request is different: a
-passing glitch, and a re-run usually succeeds.
+in name resolution" ([Errno -3]) is different: a passing resolver glitch. Each
+site's address is looked up once and remembered for the run, and a first lookup
+that fails this way is tried up to 5 times, so it should rarely cost a request.
 """
 import argparse
 import atexit
@@ -106,6 +107,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import statistics
 import sys
 import time
@@ -291,9 +293,38 @@ HEADERS = [
 ]
 
 
+class NameCache:
+    """Remembers each site's address for the length of a run. Without it every request looks the name up
+    again (over 100 times a run), so a brief resolver glitch fails a request. After a failed connection
+    the name is looked up afresh, and the remembered address is used only if that lookup fails."""
+
+    def __init__(self):
+        self.lookup, self.known, self.recheck = socket.getaddrinfo, {}, set()
+
+    def __call__(self, *args, **kw):
+        key = (args, tuple(sorted(kw.items())))
+        if key in self.known and key not in self.recheck:
+            return self.known[key]
+        try:
+            self.known[key] = self.lookup(*args, **kw)
+        except socket.gaierror:
+            if key not in self.known:
+                raise
+        self.recheck.discard(key)
+        return self.known[key]
+
+    def connection_failed(self):
+        self.recheck = set(self.known)
+
+
+NAMES = NameCache()
+socket.getaddrinfo = NAMES   # used by urllib for every connection
+LOOKUP_TRIES = 5             # a temporary lookup failure gets more tries than other errors
+
+
 def get_json(url, tries=3):
     h = 0
-    for k in range(tries + 1):
+    for k in range(max(tries, LOOKUP_TRIES) + 1):
         hd = {**HEADERS[h], "Accept-Encoding": "gzip"}   # Kalshi's full listing is ~320 MB plain, ~20 MB gzipped
         if url.startswith(GITHUB) and os.environ.get("GITHUB_TOKEN"):
             hd["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
@@ -321,9 +352,15 @@ def get_json(url, tries=3):
                 time.sleep(2 * (k + 1))
                 continue
             raise
-        except (OSError, EOFError, http.client.HTTPException, ValueError):
+        except (OSError, EOFError, http.client.HTTPException, ValueError) as e:
             # no connection, or one dropped part-way through a reply (reset, timeout, cut-off body)
-            if k + 1 < tries:
+            why = getattr(e, "reason", e)
+            if isinstance(why, socket.gaierror):
+                limit = LOOKUP_TRIES if why.errno == socket.EAI_AGAIN else tries
+            else:
+                limit = tries
+                NAMES.connection_failed()
+            if k + 1 < limit:
                 time.sleep(2 * (k + 1))
                 continue
             raise
