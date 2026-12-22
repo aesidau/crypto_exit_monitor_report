@@ -26,7 +26,8 @@ What the monitor looks for, per signature family:
              or general distrust of exchanges, not leaving the algorithm.
 
 Ethereum (secp256k1 accounts, BLS12-381 validators) and XRP (either key
-type) are watched on their own against both families.
+type) are watched on their own against both families, with their own fixed
+thresholds, and are flagged only with supporting evidence.
 
 ALL ELLIPTIC CURVES AT ONCE: the family test cancels out if secp256k1 and
 Ed25519 are weakened together, and market adjustment treats a shared fall as
@@ -73,9 +74,11 @@ Usage (Python 3.8+, no extra packages; matplotlib optional for a chart):
     python3 cm_monitor.py --offline --calibrate   # tune thresholds once (see below)
 
 Calibration: data before mid-May 2026 predates the AI-cryptanalysis concerns,
-so any "exit" flagged there is a false alarm. --calibrate raises all
-thresholds together until that baseline produces about one episode a year
-(--target), saves them to cm_calibration.json, and later runs use them.
+so any "exit" flagged there is a false alarm. --calibrate raises the family
+thresholds together until that baseline produces about one family episode a
+year (--target), saves them to cm_calibration.json, and later runs use them.
+Ethereum's and XRP's thresholds are fixed (Z_WATCH, Z_WATCH_14) and don't
+count towards the target; the report gives the rate with and without them.
 Events are ignored while calibrating, so the result is not tuned to news
 you already know about. Re-calibrate occasionally (e.g. every few months).
 
@@ -132,7 +135,10 @@ Z_SHARP = 4.0                     # one-day exit: robust z beyond this
 Z_GRADUAL = 4.0                   # 14-day exit on price alone
 Z_GRADUAL_SUPPORTED = 3.0         # 14-day exit backed by volume, activity or deposits
 MIN_PERIODS_GRADUAL = 150         # 14-day sums overlap, so need a longer baseline
-Z_WATCH = 4.5                     # single watched coins: a little stricter
+# Single watched coins (ETH, XRP): fixed, not scaled by --calibrate, and always need supporting evidence.
+# Set on 22 Dec 2026 from the baseline: 14-day scores never passed 3.8 there, so that bar can be lower.
+Z_WATCH = 6.8                     # one-day
+Z_WATCH_14 = 4.5                  # 14-day
 Z_FLOW = 3.0                      # exchange deposits/withdrawals: supporting level
 Z_EC_DROP = 4.0                   # all-curve test: one-day fall of the elliptic-curve market (robust z)
 Z_EC_DROP_14 = 3.0                # ... and the 14-day fall (14-day sums are smoother, so a lower bar)
@@ -140,7 +146,7 @@ Z_BTC = 4.0                       # Bitcoin against Ethereum: one-day or 14-day 
 # Display only (doesn't change any score or rating): from this date exchanges were moving their own
 # Bitcoin to new cold-wallet addresses, which Coin Metrics counts as huge withdrawals and deposits.
 FLOW_CAUTION = ("2026-12-10", "exchanges moving cold wallets (Upbit, Binance, Coinbase, Bitget)")
-WATCH_LEVEL = 5.0                 # list family and single-coin exit scores from here (below the episode thresholds)
+WATCH_LEVEL = 5.0                 # list family and single-coin exit scores from here if not part of an episode
 Z_NONEC = 2.0                     # coins with no elliptic curves held up (or fell) beyond their beta
 BREADTH = 0.6                     # share of a family's coins that must lag
 MIN_MEMBERS = 3                   # family needs this many coins with data that day
@@ -751,7 +757,7 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
             for i in range(n):
                 if z1[i] is not None and z1[i] < -th["watch"]:
                     add_flag(i, a, "sharp", z1[i], "", [a], watched=True)
-                elif z7[i] is not None and z7[i] < -th["watch"]:
+                elif z7[i] is not None and z7[i] < -th["watch_14"]:
                     add_flag(i, a, "gradual", z7[i], "", [a], watched=True)
         return flags
 
@@ -810,31 +816,37 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
         return episodes
 
     # ---- thresholds: calibrate, load a saved calibration, or use defaults
-    base = {"sharp": Z_SHARP, "gradual": Z_GRADUAL, "gradual_sup": Z_GRADUAL_SUPPORTED, "watch": Z_WATCH}
+    base = {"sharp": Z_SHARP, "gradual": Z_GRADUAL, "gradual_sup": Z_GRADUAL_SUPPORTED}
+    single = {"watch": Z_WATCH, "watch_14": Z_WATCH_14}  # fixed: not scaled by calibration
+
+    def false_alarms(th, end):
+        """Baseline episodes: (families only, including the single watched coins)."""
+        eps = [e for e in merge(detect(th)) if first_scored <= e["start"] <= end]
+        return sum(1 for e in eps if e["who"] in FAMILIES), len(eps)
     calib_file = os.path.join(data_dir, "..", f"{out_prefix}_calibration.json")
     calib_file = os.path.normpath(calib_file)
     first_scored = next((days[i] for i in range(n) if any(exit_z[k][1][i] is not None for k in exit_z)), days[-1])
-    th, calib_note = dict(base), "default thresholds (not calibrated; run with --calibrate)"
+    th, calib_note = {**base, **single}, "default thresholds (not calibrated; run with --calibrate)"
     if calibrate:
         if calib_end <= first_scored:
             sys.exit(f"Calibration needs data before {calib_end}; scored data starts {first_scored}.")
         years = (date.fromisoformat(calib_end) - date.fromisoformat(first_scored)).days / 365.25
         print(f"Calibrating on {first_scored} to {calib_end} ({years:.1f} years), "
-              f"target {target} false episodes per year ...")
+              f"target {target} false family episodes per year ...")
         chosen = None
         for step in range(0, 61):
             k = 1.0 + 0.05 * step
             trial = {key: v * k for key, v in base.items()}
-            eps = [e for e in merge(detect(trial)) if first_scored <= e["start"] <= calib_end]
-            rate = len(eps) / years
+            count, _ = false_alarms({**trial, **single}, calib_end)
+            rate = count / years
             if rate <= target:
-                chosen = (k, trial, rate, len(eps))
+                chosen = (k, trial, rate, count)
                 break
         if chosen is None:
             k = 4.0
             trial = {key: v * k for key, v in base.items()}
-            eps = [e for e in merge(detect(trial)) if first_scored <= e["start"] <= calib_end]
-            chosen = (k, trial, len(eps) / years, len(eps))
+            count, _ = false_alarms({**trial, **single}, calib_end)
+            chosen = (k, trial, count / years, count)
             print("  could not reach the target; using the strictest setting tried")
         k, th, rate, count = chosen
         saved = {"scale": round(k, 2), "thresholds": {key: round(v, 2) for key, v in th.items()},
@@ -843,14 +855,18 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
                  "target_per_year": target, "calibrated_on": max(days)}
         with open(calib_file, "w") as fh:
             json.dump(saved, fh, indent=2)
-        print(f"  thresholds x{k:.2f}: {count} episodes in the baseline ({rate:.2f}/year). "
+        print(f"  thresholds x{k:.2f}: {count} family episodes in the baseline ({rate:.2f}/year). "
               f"Saved to {calib_file}\n")
     if os.path.exists(calib_file):
         with open(calib_file) as fh:
             saved = json.load(fh)
-        th = {key: float(v) for key, v in saved["thresholds"].items()}
-        calib_note = (f"calibrated on {saved['baseline_start']} to {saved['baseline_end']}: "
-                      f"thresholds x{saved['scale']}, {saved['baseline_rate_per_year']} false episodes/year there")
+        # take only the family thresholds: older files also hold a scaled "watch", no longer used
+        th = {**{key: float(saved["thresholds"][key]) for key in base}, **single}
+        n_fam, n_all = false_alarms(th, saved["baseline_end"])
+        yrs = (date.fromisoformat(saved["baseline_end"]) - date.fromisoformat(first_scored)).days / 365.25
+        calib_note = (f"calibrated on {saved['baseline_start']} to {saved['baseline_end']}: family thresholds "
+                      f"x{saved['scale']}, {n_fam / yrs:.2f} false family episodes/year there "
+                      f"({n_all / yrs:.2f} with ETH and XRP)")
 
     episodes = merge(detect(th))
     episodes.sort(key=lambda e: e["end"], reverse=True)
@@ -981,8 +997,10 @@ def analyse(data_dir, events_csv=None, out_prefix="cm", calibrate=False,
     if newest >= FLOW_CAUTION[0]:
         L.append(f"Caution: exchange flows unreliable since {FLOW_CAUTION[0]}: {FLOW_CAUTION[1]}.")
     L += ["", "Exit scores, last 7 days. Positive = money leaving that group relative to the others;",
-          f"one-day {th['sharp']:.1f}+ or {GRADUAL_DAYS}-day {th['gradual']:.1f}+ is abnormal "
-          f"({th['gradual_sup']:.1f}+ with supporting signals). Family scores mirror each other.", ""]
+          f"families: one-day {th['sharp']:.1f}+ or {GRADUAL_DAYS}-day {th['gradual']:.1f}+ is abnormal "
+          f"({th['gradual_sup']:.1f}+ with supporting signals). Family scores mirror each other.",
+          f"ETH and XRP: one-day {th['watch']:.1f}+ or {GRADUAL_DAYS}-day {th['watch_14']:.1f}+, "
+          "only with supporting signals.", ""]
     keys = list(exit_z)
     L.append(f"  {'day':10}  " + "  ".join(f"{k[:9]:>9} 1d/{GRADUAL_DAYS}d" for k in keys) + f"  BTC dep/wd {GRADUAL_DAYS}d")
     for i in range(max(0, n - 7), n):
