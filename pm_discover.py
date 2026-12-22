@@ -95,6 +95,8 @@ passing glitch, and a re-run usually succeeds.
 """
 import argparse
 import csv
+import gzip
+import http.client
 import json
 import os
 import re
@@ -226,13 +228,16 @@ HEADERS = [
 def get_json(url, tries=3):
     h = 0
     for k in range(tries + 1):
-        hd = dict(HEADERS[h])
+        hd = {**HEADERS[h], "Accept-Encoding": "gzip"}   # Kalshi's full listing is ~320 MB plain, ~20 MB gzipped
         if url.startswith(GITHUB) and os.environ.get("GITHUB_TOKEN"):
             hd["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
         req = urllib.request.Request(url, headers=hd)
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
-                return json.loads(r.read().decode("utf-8"))
+                body = r.read()
+                if r.headers.get("Content-Encoding") == "gzip":
+                    body = gzip.decompress(body)
+                return json.loads(body.decode("utf-8"))
         except urllib.error.HTTPError as e:
             if e.code == 406 and h + 1 < len(HEADERS):
                 h += 1
@@ -241,7 +246,8 @@ def get_json(url, tries=3):
                 time.sleep(2 * (k + 1))
                 continue
             raise
-        except urllib.error.URLError:
+        except (OSError, EOFError, http.client.HTTPException, ValueError):
+            # no connection, or one dropped part-way through a reply (reset, timeout, cut-off body)
             if k + 1 < tries:
                 time.sleep(2 * (k + 1))
                 continue
@@ -421,14 +427,26 @@ def kalshi_records(event, now):
     return out
 
 
-def fetch_kalshi(max_pages, log, f):
+def fetch_kalshi(max_pages, log, f, known=()):
     events, cursor = [], ""
-    for _ in range(max_pages):
+    for page in range(1, max_pages + 1):
         params = {"status": "open", "limit": 200, "with_nested_markets": "true"}
         if cursor:
             params["cursor"] = cursor
-        d = f.get(f"{KALSHI}/events?" + urllib.parse.urlencode(params), "events")
+        url, d = f"{KALSHI}/events?" + urllib.parse.urlencode(params), None
+        bad = 0
+        for wait in (0, 10, 30):   # one bad page must not lose every page after it: retry the same cursor
+            time.sleep(wait)
+            before = f.failed
+            d = f.get(url, f"events page {page}")
+            if d is not None:
+                f.failed -= bad   # recovered: nothing was lost, so don't report a partial download
+                break
+            bad += f.failed - before
+            if f.abandoned:
+                break
         if d is None:
+            log(f"  Kalshi: scan stopped at page {page}; new markets on later pages are missed")
             break
         events += (d or {}).get("events") or []
         cursor = (d or {}).get("cursor") or ""
@@ -436,6 +454,17 @@ def fetch_kalshi(max_pages, log, f):
             break
         time.sleep(0.1)
     log(f"  Kalshi: {len(events)} open events returned")
+    # known events the scan didn't return: missed by a failure, or no longer open (settled markets
+    # drop out of the open list, and would otherwise stay "open" in the cache at their last price)
+    got = {e.get("event_ticker") for e in events}
+    f.streak, f.abandoned = 0, False   # one dead page isn't an outage: give the direct lookups their own chance
+    for tick in sorted(set(known) - got):
+        d = f.get(f"{KALSHI}/events/{urllib.parse.quote(tick)}?with_nested_markets=true", f"event {tick}")
+        e = (d or {}).get("event")
+        if e:
+            e["markets"] = e.get("markets") or d.get("markets") or []
+            events.append(e)
+        time.sleep(0.1)
     return events
 
 
@@ -1217,7 +1246,9 @@ def main():
         fp, fk = Fetcher("Polymarket", log), Fetcher("Kalshi", log)
         for e in fetch_polymarket(a.backfill, a.max_pages, log, fp):
             recs += pm_records(e, now)
-        for e in fetch_kalshi(a.kalshi_pages, log, fk):
+        for e in fetch_kalshi(a.kalshi_pages, log, fk, known={
+                r["event_id"] for r in cat.values()
+                if r["platform"] == "kalshi" and not r.get("closed") and r.get("event_id")}):
             recs += kalshi_records(e, now)
         log(f"  {len(recs)} markets match the topics")
         old_run = load_run(a.data).get("time")
