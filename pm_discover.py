@@ -152,6 +152,7 @@ BURST_MIN = 3          # a burst week needs at least this many new events in a t
 BURST_MULT = 3.0       # ...and more than this multiple of the topic's median week
 BASELINE_WEEKS = 26
 SPIKE_MULT = 5.0       # 24h volume at least this multiple of the market's usual day
+# Volume limits below are dollars on Polymarket and contracts on Kalshi (its API has no dollar volume).
 SPIKE_MIN_VOL = 1000.0
 MOVE_POINTS = 0.10     # one-day price move that counts as attention
 MOVE_MIN_VOL = 100.0
@@ -212,6 +213,12 @@ def money(x):
     if x >= 1e3:
         return f"${x / 1e3:.1f}k"
     return f"${x:.0f}"
+
+
+def amount(platform, x):
+    """A volume in the platform's own unit: dollars on Polymarket, contracts on Kalshi. A Kalshi contract
+    pays $1 if it wins and costs its price, so 1,000 contracts at 2 cents is about $20, not $1,000."""
+    return money(x) if platform != "kalshi" or x is None else money(x)[1:] + " ct"
 
 
 def prob(x):
@@ -904,12 +911,12 @@ def attention(recs, hist, now):
             age = max((now - r["_created"]).total_seconds() / 86400, 1.0)
             usual = max(v - v24, 0.0) / max(age - 1, 1.0)
             if v24 >= SPIKE_MIN_VOL and age >= 3 and v24 >= SPIKE_MULT * max(usual, 1.0):
-                reasons.append(f"24h volume {money(v24)} vs usual {money(usual)}/day")
+                reasons.append(f"24h volume {amount(r['platform'], v24)} vs usual {amount(r['platform'], usual)}/day")
         h = [x for x in hist.get(r["key"], []) if x[0] < today.isoformat() and x[1] is not None]
         if v24 is not None and len(h) >= 7:
             med = statistics.median(x[1] for x in h[-30:])
             if v24 >= SPIKE_MIN_VOL and v24 >= SPIKE_MULT * max(med, 1.0):
-                reasons.append(f"24h volume {money(v24)} vs median {money(med)} in {len(h[-30:])} snapshots")
+                reasons.append(f"24h volume {amount(r['platform'], v24)} vs median {amount(r['platform'], med)} in {len(h[-30:])} snapshots")
         if ch is not None and abs(ch) >= MOVE_POINTS and (v24 or 0) >= MOVE_MIN_VOL:
             reasons.append(f"price moved {100 * ch:+.1f} points in a day")
         if reasons:
@@ -1045,7 +1052,7 @@ def brief(cat, hist, now, run, watch, extra=None, prev=None):
             vol = sum(r.get("volume") or 0 for r in rs)
             title = (rs[0].get("event_title") or rs[0]["question"])[:90]
             B.append(f"  {fmt_ts(min(r['_created'] for r in rs))}  {plat:10} [{rs[0]['topics']}] {title}")
-            B.append(f"      {len(rs)} contract{'s' if len(rs) > 1 else ''}, Yes {pr}, volume {money(vol)}")
+            B.append(f"      {len(rs)} contract{'s' if len(rs) > 1 else ''}, Yes {pr}, volume {amount(plat, vol)}")
     else:
         B.append("New markets: no earlier download recorded yet.")
 
@@ -1055,7 +1062,8 @@ def brief(cat, hist, now, run, watch, extra=None, prev=None):
         B.append("Watchlist: none (list markets in pm_watchlist.csv)")
     else:
         B.append(f"Watchlist (Yes price; change since the previous download; 24h volume; "
-                 f"thin = under {money(WATCH_THIN)} traded in 24h, so the price says little):")
+                 f"thin = under {money(WATCH_THIN)} or {WATCH_THIN:.0f} ct traded in 24h, so the price says little;")
+        B.append("  ct = Kalshi contracts, not dollars: each pays $1 if it wins and costs its price):")
         for w in watch:
             plat, m = (w.get("platform") or "").strip().lower(), w["match"].strip().lower()
             rs = [r for r in recs if m in (r.get("question") or "").lower() and (not plat or r["platform"] == plat)]
@@ -1071,11 +1079,11 @@ def brief(cat, hist, now, run, watch, extra=None, prev=None):
             tag = " (closed)" if r.get("closed") else (" [old]" if r["_stale"] else "")
             if not r.get("closed") and r.get("volume_24h") is not None and r["volume_24h"] < WATCH_THIN:
                 tag += " thin"
-            B.append(f"  {label[:48]:48} {prob(r.get('price')):>6} {ch:>6}  {money(r.get('volume_24h')):>8}{tag}")
+            B.append(f"  {label[:48]:48} {prob(r.get('price')):>6} {ch:>6}  {amount(r['platform'], r.get('volume_24h')):>9}{tag}")
 
     # attention, filtered to markets with real money in them
     att = [(r, why) for r, why in attention(recs, hist, now) if (r.get("volume") or 0) >= BRIEF_MIN_VOLUME]
-    B += ["", f"Attention (markets with {money(BRIEF_MIN_VOLUME)}+ traded; top {BRIEF_ATTENTION} by 24h volume):"
+    B += ["", f"Attention (markets with {money(BRIEF_MIN_VOLUME)}+ or {BRIEF_MIN_VOLUME:,.0f}+ ct traded; top {BRIEF_ATTENTION} by 24h volume):"
               + ("" if att else " none")]
     for r, why in att[:BRIEF_ATTENTION]:
         B.append(f"  {r['platform']:10} {r['question'][:95]}")
@@ -1136,7 +1144,7 @@ def analyse(cat, hist, events, now, new_days=NEW_DAYS, lookback=False, run=None)
         ev = nearest_event(r["_created"].date(), events)
         L.append(f"   {fmt_ts(r['_created'])}  {r['platform']:10} [{r['topics']}]")
         L.append(f"      {r['question'][:110]}")
-        L.append(f"      {r['outcome']} {prob(r['price'])}, volume {money(r['volume'])}"
+        L.append(f"      {r['outcome']} {prob(r['price'])}, volume {amount(r['platform'], r['volume'])}"
                  + ("  (closed)" if r.get("closed") else "") + (f"  | {ev}" if ev else ""))
         if r.get("url"):
             L.append(f"      {r['url']}")
@@ -1174,7 +1182,7 @@ def analyse(cat, hist, events, now, new_days=NEW_DAYS, lookback=False, run=None)
         L.append(f"      now {r['outcome']} {prob(r['price'])}; " + "; ".join(reasons))
 
     # 4. Largest open market per topic
-    L += ["", "4. LARGEST OPEN MARKETS BY TOPIC (top 3 by total volume)"]
+    L += ["", "4. LARGEST OPEN MARKETS BY TOPIC (top 3 by total volume; ct = Kalshi contracts, not dollars)"]
     for t in TOPICS:
         rs = sorted((r for r in recs if not r.get("closed") and t in r["topics"].split(";")),
                     key=lambda r: -(r.get("volume") or 0))[:3]
@@ -1183,7 +1191,7 @@ def analyse(cat, hist, events, now, new_days=NEW_DAYS, lookback=False, run=None)
             ch = r.get("change_1d")
             L.append(f"      {r['outcome']} {prob(r['price']):>6}"
                      + (f" ({100 * ch:+.1f} 1d)" if ch is not None else "")
-                     + f"  vol {money(r.get('volume'))}, 24h {money(r.get('volume_24h'))}"
+                     + f"  vol {amount(r['platform'], r.get('volume'))}, 24h {amount(r['platform'], r.get('volume_24h'))}"
                      + f"  {r['platform']}: {r['question'][:80]}"
                      + (f"  [old: {fmt_ts(parse_ts(r.get('last_seen')))}]" if r["_stale"] else ""))
     L += ["", "A new market or a spike is a reason to look for the rumour behind it, not evidence of",
