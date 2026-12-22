@@ -42,6 +42,10 @@ After each download it also:
 --timeline KEY --from TIME [--to TIME] prints one market's minute prices (Kalshi:
 its anonymous trades) and stops, for checking a move by hand.
 
+While it downloads, a status line shows requests done and data received (in a terminal only).
+It changes only when data arrives or a request finishes. A full Kalshi scan takes a couple of
+minutes; the "of about N" is how many requests the last complete run needed.
+
 Aggregate and anonymous only: market listings, prices, volumes and Kalshi's
 anonymous trade feed (no account fields). It never fetches order books or
 account data, and doesn't use Polymarket's trade feed, which names each
@@ -94,12 +98,14 @@ in name resolution" ([Errno -3]) on a single Kalshi request is different: a
 passing glitch, and a re-run usually succeeds.
 """
 import argparse
+import atexit
 import csv
 import gzip
 import http.client
 import json
 import os
 import re
+import shutil
 import statistics
 import sys
 import time
@@ -225,6 +231,59 @@ def prob(x):
     return "?" if x is None else f"{100 * x:.1f}%"
 
 
+class Progress:
+    """One status line on stderr, driven only by real progress: it is redrawn when data arrives or a
+    request finishes or fails, never by a timer. If it stops changing, nothing is arriving.
+    Terminal only: nothing extra goes to cron logs or redirected output."""
+    BAR = 10
+
+    def __init__(self):
+        self.on = sys.stderr.isatty() and os.environ.get("TERM") != "dumb"
+        self.drawn = ""
+        self.begin("")
+
+    def begin(self, name, expect=None):
+        """Start a stage. expect: requests the last complete run needed (an estimate), or None."""
+        self.name, self.expect, self.done, self.bytes, self.note = name, expect, 0, 0, ""
+
+    def received(self, n):
+        self.bytes += n
+        self.draw()
+
+    def finished(self, note=""):
+        self.done += 1
+        self.note = note
+        self.draw()
+
+    def draw(self):
+        if not (self.on and self.name):
+            return
+        bar = of = ""
+        if self.expect and self.done <= self.expect:
+            k = self.BAR * self.done // self.expect
+            bar, of = f"[{'#' * k}{'.' * (self.BAR - k)}] ", f" of about {self.expect}"
+        line = f"  {self.name}: {bar}{self.done}{of} requests"
+        line = (line + (f"; {self.note}" if self.note else f", {self.bytes / 1e6:.1f} MB"))[:shutil.get_terminal_size().columns - 1]
+        if line != self.drawn:
+            sys.stderr.write("\r\x1b[K" + line)
+            sys.stderr.flush()
+            self.drawn = line
+
+    def clear(self):
+        if self.drawn:
+            sys.stderr.write("\r\x1b[K")
+            sys.stderr.flush()
+            self.drawn = ""
+
+    def log(self, s):
+        self.clear()
+        print(s, file=sys.stderr)
+
+
+PROGRESS = Progress()
+atexit.register(PROGRESS.clear)
+
+
 HEADERS = [
     {"User-Agent": "pm_discover/1.1", "Accept": "application/json"},
     # some endpoints answer 406 to the first set; fall back to plain browser-style headers
@@ -241,7 +300,16 @@ def get_json(url, tries=3):
         req = urllib.request.Request(url, headers=hd)
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
-                body = r.read()
+                parts = []
+                while True:   # in pieces, so the status line follows the data as it arrives
+                    part = r.read1(65536)
+                    if not part:
+                        break
+                    parts.append(part)
+                    PROGRESS.received(len(part))
+                body = b"".join(parts)
+                if r.length:   # the connection closed before the whole reply arrived
+                    raise http.client.IncompleteRead(body, r.length)
                 if r.headers.get("Content-Encoding") == "gzip":
                     body = gzip.decompress(body)
                 return json.loads(body.decode("utf-8"))
@@ -266,8 +334,9 @@ class Fetcher:
     """Counts requests for one platform and stops after repeated network failures."""
     GIVE_UP_AFTER = 3   # network failures in a row (DNS, connection, timeout)
 
-    def __init__(self, name, log):
+    def __init__(self, name, log, expect=None):
         self.name, self.log = name, log
+        PROGRESS.begin(name, expect)
         self.requests = self.failed = self.streak = 0
         self.abandoned = False
 
@@ -279,6 +348,7 @@ class Fetcher:
         try:
             d = get_json(url)
             self.streak = 0
+            PROGRESS.finished()
             return d
         except urllib.error.HTTPError as ex:   # the server answered: not a network outage
             self.failed += 1
@@ -443,6 +513,8 @@ def fetch_kalshi(max_pages, log, f, known=()):
         url, d = f"{KALSHI}/events?" + urllib.parse.urlencode(params), None
         bad = 0
         for wait in (0, 10, 30):   # one bad page must not lose every page after it: retry the same cursor
+            if wait:
+                PROGRESS.finished(f"page {page} failed, retry in {wait}s")
             time.sleep(wait)
             before = f.failed
             d = f.get(url, f"events page {page}")
@@ -731,6 +803,7 @@ def print_timeline(cat, key, start, end, log):
         r = cat[m[0]]
     f = Fetcher(r["platform"], log)
     path = price_path(r, start, end, f)
+    PROGRESS.clear()
     if path is None:
         sys.exit("Price history not available (see the messages above).")
     print(f"{r['key']}  {r['question']}")
@@ -1238,7 +1311,7 @@ def main():
     now = parse_ts(a.now) if a.now else datetime.now(timezone.utc).replace(microsecond=0)
     if a.now and len(a.now) <= 10:
         now = now + timedelta(hours=23, minutes=59)
-    log = lambda s: print(s, file=sys.stderr)
+    log = PROGRESS.log
     cat = load_catalogue(a.data)
 
     if a.timeline:
@@ -1251,9 +1324,14 @@ def main():
     if not a.offline:
         log("Downloading market listings...")
         recs = []
-        fp, fk = Fetcher("Polymarket", log), Fetcher("Kalshi", log)
+        last = load_run(a.data).get("status") or {}
+
+        def expect(name):   # how many requests the last run needed, if it was complete
+            return last[name]["requests"] if (last.get(name) or {}).get("state") == "ok" else None
+        fp = Fetcher("Polymarket", log, None if a.backfill else expect("polymarket"))
         for e in fetch_polymarket(a.backfill, a.max_pages, log, fp):
             recs += pm_records(e, now)
+        fk = Fetcher("Kalshi", log, expect("kalshi"))
         for e in fetch_kalshi(a.kalshi_pages, log, fk, known={
                 r["event_id"] for r in cat.values()
                 if r["platform"] == "kalshi" and not r.get("closed") and r.get("event_id")}):
@@ -1279,6 +1357,7 @@ def main():
         _save_json(a.data, "timing.json", {"run": run["time"], "items": timing_checks(
             retag(dict(cat)), load_snapshots(a.data), now, run, load_watchlist(a.watchlist), ft, log,
             prev=_load_json(a.data, "prev_prices.json"))})
+        PROGRESS.clear()
     elif not cat:
         sys.exit(f"No cache in {a.data}/ yet: run once without --offline.")
     n = len(cat)
