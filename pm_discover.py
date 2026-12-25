@@ -377,7 +377,8 @@ class Fetcher:
         self.requests = self.failed = self.streak = 0
         self.abandoned = False
 
-    def get(self, url, what):
+    def get(self, url, what, if_missing=None):
+        """if_missing: what to return for a 404 that is an expected answer, not a failure."""
         self.requests += 1
         if self.abandoned:
             self.failed += 1
@@ -388,6 +389,10 @@ class Fetcher:
             PROGRESS.finished()
             return d
         except urllib.error.HTTPError as ex:   # the server answered: not a network outage
+            if ex.code == 404 and if_missing is not None:
+                self.streak = 0
+                PROGRESS.finished()
+                return if_missing
             self.failed += 1
             self.streak = 0
             self.log(f"  {self.name} {what} failed: {ex}")
@@ -787,9 +792,11 @@ def fetch_repos(repos, since, now, f):
                               "text": pl.get("ref") or ""})
             elif kind == "ReleaseEvent":
                 items.append({"time": iso(t), "kind": "release", "text": (pl.get("release") or {}).get("name") or ""})
-        # pull requests from their own list (the event feed can be crowded out by stars)
+        # pull requests from their own list (the event feed can be crowded out by stars).
+        # GitHub answers 404 if a repository has them turned off; if its events couldn't be read
+        # either, the repository itself may be missing, so then a 404 still counts as a failure.
         prs = f.get(f"{GITHUB}/repos/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=30",
-                    repo + " pull requests")
+                    repo + " pull requests", if_missing=[] if ok else None)
         if prs is None:
             ok = False
         for pr in prs or []:

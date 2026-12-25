@@ -6,6 +6,7 @@
 repo,label
 openai/math,OpenAI
 anthropics/formal-math,Anthropic
+anthropics/crypto-notes,Anthropic (cryptography notes)
 google-deepmind/alphaproof-nexus-results,Google DeepMind
 # community-edited and busy; uncomment to watch
 # google-deepmind/formal-conjectures,Google DeepMind (conjecture statements)
